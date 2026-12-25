@@ -26,57 +26,6 @@ var (
 	waitForSingleObjectProc = kernel32DLL.NewProc("WaitForSingleObject")
 )
 
-// Result é o retorno de InvokeMethod: o valor cru de RAX (e de XMM0).
-// Converta com AsInt, AsUintptr, AsAddress, AsBool, AsFloat64 ou AsString.
-type Result struct {
-	process    Process
-	value      uintptr
-	floatValue float64
-}
-
-func (r Result) AsInt() int {
-	return int(r.value)
-}
-
-func (r Result) AsUintptr() uintptr {
-	return r.value
-}
-
-func (r Result) AsAddress() Address {
-	return Address{value: r.value}
-}
-
-func (r Result) AsBool() bool {
-	return r.value != 0
-}
-
-func (r Result) AsFloat64() float64 {
-	return r.floatValue
-}
-
-// AsString lê uma string C (terminada em NUL) a partir do ponteiro retornado.
-func (r Result) AsString() string {
-	if r.value == 0 {
-		return ""
-	}
-	var result []byte
-	address := r.value
-	for {
-		buffer := r.process.ReadMemoryAsBytes(Address{value: address}, 1024)
-		if buffer == nil {
-			break
-		}
-		for i, b := range buffer {
-			if b == 0 {
-				return string(append(result, buffer[:i]...))
-			}
-		}
-		result = append(result, buffer...)
-		address += uintptr(len(buffer))
-	}
-	return string(result)
-}
-
 type invokeParam struct {
 	isFloat  bool
 	intVal   uint64
@@ -87,15 +36,15 @@ type invokeParam struct {
 // params[0] → RCX (o `this`), params[1] → RDX, params[2] → R8, params[3] → R9,
 // demais → pilha. Floats usam XMM0–3. Suporta int*, uint*, uintptr, bool,
 // float32/64, string (alocada no processo alvo) e Address.
-// O retorno é o RAX (e XMM0) da chamada, para converter com os métodos de Result.
-func (p Process) InvokeMethod(address Address, params ...interface{}) Result {
+// O retorno é o RAX (e XMM0) da chamada, para converter com os métodos de RemoteValue.
+func (p Process) InvokeMethod(address Address, params ...interface{}) RemoteValue {
 	if len(params) > maxInvokeParams {
-		return Result{process: p}
+		return RemoteValue{process: p}
 	}
 
 	processHandle, err := openProcessHandleWithAccess(p.pid, processAllAccess)
 	if err != nil {
-		return Result{process: p}
+		return RemoteValue{process: p}
 	}
 	defer syscall.CloseHandle(processHandle)
 
@@ -112,7 +61,7 @@ func (p Process) InvokeMethod(address Address, params ...interface{}) Result {
 		case string:
 			buffer := allocateString(processHandle, v)
 			if buffer == 0 {
-				return Result{process: p}
+				return RemoteValue{process: p}
 			}
 			stringBuffers = append(stringBuffers, buffer)
 			values[i] = invokeParam{intVal: uint64(buffer)}
@@ -155,7 +104,7 @@ func (p Process) InvokeMethod(address Address, params ...interface{}) Result {
 
 	trampoline := allocateMemory(processHandle, trampolineSize)
 	if trampoline == 0 {
-		return Result{process: p}
+		return RemoteValue{process: p}
 	}
 	defer freeMemory(processHandle, trampoline)
 
@@ -165,7 +114,7 @@ func (p Process) InvokeMethod(address Address, params ...interface{}) Result {
 
 	code := buildTrampoline(trampoline, address.value, argsBlock, resultSlot, xmmSlot, values)
 	if !writeProcessMemory(processHandle, trampoline, code) {
-		return Result{process: p}
+		return RemoteValue{process: p}
 	}
 
 	argsBytes := make([]byte, len(values)*8)
@@ -177,27 +126,27 @@ func (p Process) InvokeMethod(address Address, params ...interface{}) Result {
 		binary.LittleEndian.PutUint64(argsBytes[i*8:], bits)
 	}
 	if !writeProcessMemory(processHandle, argsBlock, argsBytes) {
-		return Result{process: p}
+		return RemoteValue{process: p}
 	}
 
 	var threadID uint32
 	threadHandle, _, _ := createRemoteThreadProc.Call(
 		uintptr(processHandle), 0, 0, trampoline, 0, 0, uintptr(unsafe.Pointer(&threadID)))
 	if threadHandle == 0 {
-		return Result{process: p}
+		return RemoteValue{process: p}
 	}
 	defer syscall.CloseHandle(syscall.Handle(threadHandle))
 
 	waitResult, _, _ := waitForSingleObjectProc.Call(threadHandle, invokeTimeoutMs)
 	if waitResult != waitObject0 {
-		return Result{process: p}
+		return RemoteValue{process: p}
 	}
 
 	resultBytes := p.ReadMemoryAsBytes(Address{value: resultSlot}, 8)
 	if resultBytes == nil {
-		return Result{process: p}
+		return RemoteValue{process: p}
 	}
-	result := Result{process: p, value: uintptr(binary.LittleEndian.Uint64(resultBytes))}
+	result := RemoteValue{process: p, value: uintptr(binary.LittleEndian.Uint64(resultBytes))}
 	if xmmBytes := p.ReadMemoryAsBytes(Address{value: xmmSlot}, 8); xmmBytes != nil {
 		result.floatValue = math.Float64frombits(binary.LittleEndian.Uint64(xmmBytes))
 	}

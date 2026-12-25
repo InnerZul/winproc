@@ -5,7 +5,9 @@ package winproc
 import (
 	"bytes"
 	"encoding/binary"
+	"math"
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -101,6 +103,126 @@ func (p Process) ReadMemoryAsAddress(address Address, byteSize int) Address {
 		return Address{value: 0}
 	}
 	return Address{value: uintptr(binary.LittleEndian.Uint64(buffer))}
+}
+
+func (p Process) ReadMemoryAsInt8(address Address) int8 {
+	buffer := p.ReadMemoryAsBytes(address, 1)
+	if len(buffer) < 1 {
+		return 0
+	}
+	return int8(buffer[0])
+}
+
+func (p Process) ReadMemoryAsInt16(address Address) int16 {
+	buffer := p.ReadMemoryAsBytes(address, 2)
+	if len(buffer) < 2 {
+		return 0
+	}
+	return int16(binary.LittleEndian.Uint16(buffer))
+}
+
+func (p Process) ReadMemoryAsInt32(address Address) int32 {
+	buffer := p.ReadMemoryAsBytes(address, memoryIntSize)
+	if len(buffer) < memoryIntSize {
+		return 0
+	}
+	return int32(binary.LittleEndian.Uint32(buffer))
+}
+
+func (p Process) ReadMemoryAsInt64(address Address) int64 {
+	buffer := p.ReadMemoryAsBytes(address, 8)
+	if len(buffer) < 8 {
+		return 0
+	}
+	return int64(binary.LittleEndian.Uint64(buffer))
+}
+
+func (p Process) ReadMemoryAsUint8(address Address) uint8 {
+	buffer := p.ReadMemoryAsBytes(address, 1)
+	if len(buffer) < 1 {
+		return 0
+	}
+	return buffer[0]
+}
+
+func (p Process) ReadMemoryAsUint16(address Address) uint16 {
+	buffer := p.ReadMemoryAsBytes(address, 2)
+	if len(buffer) < 2 {
+		return 0
+	}
+	return binary.LittleEndian.Uint16(buffer)
+}
+
+func (p Process) ReadMemoryAsUint32(address Address) uint32 {
+	buffer := p.ReadMemoryAsBytes(address, memoryIntSize)
+	if len(buffer) < memoryIntSize {
+		return 0
+	}
+	return binary.LittleEndian.Uint32(buffer)
+}
+
+func (p Process) ReadMemoryAsUint64(address Address) uint64 {
+	buffer := p.ReadMemoryAsBytes(address, 8)
+	if len(buffer) < 8 {
+		return 0
+	}
+	return binary.LittleEndian.Uint64(buffer)
+}
+
+func (p Process) ReadMemoryAsFloat32(address Address) float32 {
+	buffer := p.ReadMemoryAsBytes(address, memoryIntSize)
+	if len(buffer) < memoryIntSize {
+		return 0
+	}
+	return math.Float32frombits(binary.LittleEndian.Uint32(buffer))
+}
+
+func (p Process) ReadMemoryAsFloat64(address Address) float64 {
+	buffer := p.ReadMemoryAsBytes(address, 8)
+	if len(buffer) < 8 {
+		return 0
+	}
+	return math.Float64frombits(binary.LittleEndian.Uint64(buffer))
+}
+
+func (p Process) ReadMemoryAsBool(address Address) bool {
+	buffer := p.ReadMemoryAsBytes(address, 1)
+	return len(buffer) == 1 && buffer[0] != 0
+}
+
+// ReadMemoryAsIL2CPPString reads an IL2CPP System.String: the character
+// count is a little-endian int32 at +0x10 and the UTF-16LE characters
+// start at +0x14. It returns "" if the length or the characters cannot be read.
+func (p Process) ReadMemoryAsIL2CPPString(address Address) string {
+	lengthBuffer := p.ReadMemoryAsBytes(address.Inc(0x10), memoryIntSize)
+	if len(lengthBuffer) < memoryIntSize {
+		return ""
+	}
+	length := int(int32(binary.LittleEndian.Uint32(lengthBuffer)))
+	if length <= 0 {
+		return ""
+	}
+	buffer := p.ReadMemoryAsBytes(address.Inc(0x14), length*2)
+	if len(buffer) < length*2 {
+		return ""
+	}
+	runes := make([]uint16, length)
+	for i := range runes {
+		runes[i] = binary.LittleEndian.Uint16(buffer[i*2:])
+	}
+	return string(utf16.Decode(runes))
+}
+
+// ReadMemoryAsRemoteValue reads the 8 bytes at address as a RemoteValue:
+// the same bits are exposed as the integer/pointer value (AsInt, AsAddress, ...)
+// and as a float64 (AsFloat64). On failure it returns a zero RemoteValue.
+func (p Process) ReadMemoryAsRemoteValue(address Address) RemoteValue {
+	buffer := p.ReadMemoryAsBytes(address, 8)
+	if len(buffer) < 8 {
+		return RemoteValue{process: p}
+	}
+	bits := binary.LittleEndian.Uint64(buffer)
+	return RemoteValue{process: p, value: uintptr(bits), floatValue: math.Float64frombits(bits)}
 }
 
 func (p Process) ReadMemoryAsBytes(address Address, size int) []byte {
