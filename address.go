@@ -29,6 +29,12 @@ func (addr Address) AsUintptr() uintptr {
 	return addr.value
 }
 
+// AsUint64 devolve o endereço como uint64, útil para ler valores de 8 bytes
+// em memória (ex.: clientId (UInt64) de um Dictionary<UInt64, ...>).
+func (addr Address) AsUint64() uint64 {
+	return uint64(addr.value)
+}
+
 // AsLittleEndian64 devolve os 8 bytes little-endian do endereço, no formato
 // imm64 usado nas instruções x86-64 (ex.: mov rax, imm64 no trampoline).
 func (addr Address) AsLittleEndian64() []byte {

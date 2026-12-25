@@ -60,58 +60,15 @@ func (p Process) InvokeMethodCustom(address Address, params []interface{}, confi
 	defer syscall.CloseHandle(processHandle)
 
 	// Converte os parâmetros; strings são alocadas no processo alvo.
-	values := make([]invokeParam, len(params))
-	stringBuffers := []uintptr{}
+	values, stringBuffers, ok := convertInvokeParams(processHandle, params)
+	if !ok {
+		return RemoteValue{process: p}
+	}
 	defer func() {
 		for _, buffer := range stringBuffers {
 			freeMemory(processHandle, buffer)
 		}
 	}()
-	for i, param := range params {
-		switch v := param.(type) {
-		case string:
-			buffer := allocateString(processHandle, v)
-			if buffer == 0 {
-				return RemoteValue{process: p}
-			}
-			stringBuffers = append(stringBuffers, buffer)
-			values[i] = invokeParam{intVal: uint64(buffer)}
-		case Address:
-			values[i] = invokeParam{intVal: uint64(v.value)}
-		case float64:
-			values[i] = invokeParam{isFloat: true, floatVal: v}
-		case float32:
-			values[i] = invokeParam{isFloat: true, floatVal: float64(v)}
-		case bool:
-			if v {
-				values[i] = invokeParam{intVal: 1}
-			}
-		case int:
-			values[i] = invokeParam{intVal: uint64(int64(v))}
-		case int8:
-			values[i] = invokeParam{intVal: uint64(int64(v))}
-		case int16:
-			values[i] = invokeParam{intVal: uint64(int64(v))}
-		case int32:
-			values[i] = invokeParam{intVal: uint64(int64(v))}
-		case int64:
-			values[i] = invokeParam{intVal: uint64(v)}
-		case uint:
-			values[i] = invokeParam{intVal: uint64(v)}
-		case uint8:
-			values[i] = invokeParam{intVal: uint64(v)}
-		case uint16:
-			values[i] = invokeParam{intVal: uint64(v)}
-		case uint32:
-			values[i] = invokeParam{intVal: uint64(v)}
-		case uint64:
-			values[i] = invokeParam{intVal: v}
-		case uintptr:
-			values[i] = invokeParam{intVal: uint64(v)}
-		default:
-			values[i] = invokeParam{}
-		}
-	}
 
 	trampoline := allocateMemory(processHandle, trampolineSize)
 	if trampoline == 0 {
@@ -163,6 +120,59 @@ func (p Process) InvokeMethodCustom(address Address, params []interface{}, confi
 		result.floatValue = math.Float64frombits(binary.LittleEndian.Uint64(xmmBytes))
 	}
 	return result
+}
+
+// convertInvokeParams converte os parâmetros para invokeParam, alocando
+// strings no processo alvo. Devolve os valores, os buffers de string para
+// liberar depois e se a conversão foi bem-sucedida.
+func convertInvokeParams(processHandle syscall.Handle, params []interface{}) (values []invokeParam, stringBuffers []uintptr, ok bool) {
+	values = make([]invokeParam, len(params))
+	for i, param := range params {
+		switch v := param.(type) {
+		case string:
+			buffer := allocateString(processHandle, v)
+			if buffer == 0 {
+				return nil, stringBuffers, false
+			}
+			stringBuffers = append(stringBuffers, buffer)
+			values[i] = invokeParam{intVal: uint64(buffer)}
+		case Address:
+			values[i] = invokeParam{intVal: uint64(v.value)}
+		case float64:
+			values[i] = invokeParam{isFloat: true, floatVal: v}
+		case float32:
+			values[i] = invokeParam{isFloat: true, floatVal: float64(v)}
+		case bool:
+			if v {
+				values[i] = invokeParam{intVal: 1}
+			}
+		case int:
+			values[i] = invokeParam{intVal: uint64(int64(v))}
+		case int8:
+			values[i] = invokeParam{intVal: uint64(int64(v))}
+		case int16:
+			values[i] = invokeParam{intVal: uint64(int64(v))}
+		case int32:
+			values[i] = invokeParam{intVal: uint64(int64(v))}
+		case int64:
+			values[i] = invokeParam{intVal: uint64(v)}
+		case uint:
+			values[i] = invokeParam{intVal: uint64(v)}
+		case uint8:
+			values[i] = invokeParam{intVal: uint64(v)}
+		case uint16:
+			values[i] = invokeParam{intVal: uint64(v)}
+		case uint32:
+			values[i] = invokeParam{intVal: uint64(v)}
+		case uint64:
+			values[i] = invokeParam{intVal: v}
+		case uintptr:
+			values[i] = invokeParam{intVal: uint64(v)}
+		default:
+			values[i] = invokeParam{}
+		}
+	}
+	return values, stringBuffers, true
 }
 
 func allocateMemory(processHandle syscall.Handle, size uintptr) uintptr {
@@ -247,6 +257,11 @@ type InvokeMethodConfig struct {
 	// (ex.: il2cpp_thread_attach/detach ao registrar a thread remota).
 	// Ignorado quando Trampoline está definido.
 	CustomizeTrampoline func(b *TrampolineBuilder, phase TrampolinePhase)
+
+	// DllPath é o caminho da DLL de main thread hook usada por
+	// InvokeMethodCustomOnMainThread. Vazio = procura MainThreadHook.dll no
+	// diretório atual e, em seguida, nos diretórios do PATH.
+	DllPath string
 }
 
 // buildTrampoline gera o stub executado na nova thread:
