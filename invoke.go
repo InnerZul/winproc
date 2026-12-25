@@ -111,8 +111,9 @@ func (p Process) InvokeMethod(address Address, params ...interface{}) RemoteValu
 	argsBlock := trampoline + argsBlockOffset
 	resultSlot := argsBlock + uintptr(len(values)*8)
 	xmmSlot := resultSlot + 8
+	savedRspSlot := xmmSlot + 8
 
-	code := buildTrampoline(trampoline, address.value, argsBlock, resultSlot, xmmSlot, values)
+	code := buildTrampoline(trampoline, address.value, argsBlock, resultSlot, xmmSlot, savedRspSlot, values, p.ThreadAttachAddress.value, p.ThreadDetachAddress.value)
 	if !writeProcessMemory(processHandle, trampoline, code) {
 		return RemoteValue{process: p}
 	}
@@ -191,33 +192,41 @@ func writeProcessMemory(processHandle syscall.Handle, address uintptr, data []by
 
 // buildTrampoline gera o stub executado na nova thread:
 //
-//	sub rsp, 0x30
+//	mov [savedRspSlot], rsp     (salva rsp original)
+//	and rsp, -16                (alinha a pilha para 16 bytes)
+//	sub rsp, 0x20               (shadow space)
 //	mov reg/xmm, [argsBlock + i*8]   (registradores x64)
-//	mov [rsp+0x30+...], rax          (argumentos na pilha)
-//	call methodAddress
-//	mov [resultSlot], rax
-//	movsd [xmmSlot], xmm0
-//	add rsp, 0x30
-//	ret
-//
-// buildTrampoline gera o stub executado na nova thread:
-//
-//	sub rsp, 0x30
-//	mov reg/xmm, [argsBlock + i*8]   (registradores x64)
-//	mov [rsp+0x30+...], rax          (argumentos na pilha)
+//	mov [rsp+0x20+...], rax     (argumentos na pilha)
 //	mov rax, methodAddress; call rax
 //	mov [resultSlot], rax
 //	movsd [xmmSlot], xmm0
-//	add rsp, 0x30
+//	mov rsp, [savedRspSlot]     (restaura rsp original)
 //	ret
 //
 // O call usa rax imediato (não rel32) porque o trampoline pode ficar a
-// mais de 2 GB do método. As cargas rip-relative apontam para o argsBlock,
-// na mesma alocação, então sempre cabem em rel32.
-func buildTrampoline(base, methodAddress, argsBlock, resultSlot, xmmSlot uintptr, params []invokeParam) []byte {
+// mais de 2 GB do método. As cargas rip-relative apontam para slots na
+// mesma alocação, então sempre cabem em rel32. O alinhamento explícito da
+// pilha evita access violation em métodos que usam instruções SSE.
+func buildTrampoline(base, methodAddress, argsBlock, resultSlot, xmmSlot, savedRspSlot uintptr, params []invokeParam, threadAttach, threadDetach uintptr) []byte {
 	builder := &stubBuilder{}
-	// sub rsp, 0x30 (shadow space + alinhamento de 16 bytes)
-	builder.emit(0x48, 0x83, 0xec, 0x30)
+	// mov [savedRspSlot], rsp
+	builder.emit(0x48, 0x89, 0x25)
+	builder.emitRel32(base, savedRspSlot)
+	// and rsp, -16
+	builder.emit(0x48, 0x83, 0xe4, 0xf0)
+	// sub rsp, 0x20 (shadow space)
+	builder.emit(0x48, 0x83, 0xec, 0x20)
+
+	// Registra a thread no runtime IL2CPP (il2cpp_thread_attach(NULL)).
+	// Sem isso, o TLS da thread não é inicializado e helpers que usam
+	// TlsGetValue (ex.: generic sharing, delegates LINQ) causal access
+	// violation em threads criadas por CreateRemoteThread.
+	if threadAttach != 0 {
+		builder.emit(0x33, 0xc9) // xor ecx, ecx (image = NULL)
+		builder.emit(0x48, 0xb8) // mov rax, imm64
+		builder.emitUint64(threadAttach)
+		builder.emit(0xff, 0xd0) // call rax
+	}
 
 	intRegCount := 0
 	xmmRegCount := 0
@@ -242,11 +251,11 @@ func buildTrampoline(base, methodAddress, argsBlock, resultSlot, xmmSlot uintptr
 			builder.emitRel32(base, argAddress)
 			intRegCount++
 		} else {
-			// Argumento na pilha: mov rax, [argsBlock + i*8]; mov [rsp+0x30+stackIndex*8], rax
+			// Argumento na pilha: mov rax, [argsBlock + i*8]; mov [rsp+0x20+stackIndex*8], rax
 			builder.emit(0x48, 0x8b, 0x05)
 			builder.emitRel32(base, argAddress)
 			builder.emit(0x48, 0x89, 0x84, 0x24)
-			builder.emitInt32(int32(0x30 + stackIndex*8))
+			builder.emitInt32(int32(0x20 + stackIndex*8))
 			stackIndex++
 		}
 	}
@@ -264,8 +273,16 @@ func buildTrampoline(base, methodAddress, argsBlock, resultSlot, xmmSlot uintptr
 	builder.emit(0xf2, 0x0f, 0x11, 0x05)
 	builder.emitRel32(base, xmmSlot)
 
-	// add rsp, 0x30; ret
-	builder.emit(0x48, 0x83, 0xc4, 0x30)
+	// il2cpp_thread_detach()
+	if threadDetach != 0 {
+		builder.emit(0x48, 0xb8) // mov rax, imm64
+		builder.emitUint64(threadDetach)
+		builder.emit(0xff, 0xd0) // call rax
+	}
+
+	// mov rsp, [savedRspSlot]; ret
+	builder.emit(0x48, 0x8b, 0x25)
+	builder.emitRel32(base, savedRspSlot)
 	builder.emit(0xc3)
 	return builder.code
 }

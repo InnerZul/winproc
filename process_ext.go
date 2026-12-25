@@ -228,7 +228,10 @@ func (p *Process) handleBreakpointHit(debugEvent debugEvent) {
 			RAX:        uintptr(threadContext.Rax),
 			RBX:        uintptr(threadContext.Rbx),
 			RCX:        uintptr(threadContext.Rcx),
+			RDX:        uintptr(threadContext.Rdx),
 			RDI:        uintptr(threadContext.Rdi),
+			R8:         uintptr(threadContext.R8),
+			R9:         uintptr(threadContext.R9),
 			RIP:        bp.address.value,
 			Resume:     resume,
 		})

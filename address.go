@@ -29,3 +29,7 @@ func (addr Address) AsUintptr() uintptr {
 func (addr Address) AsHex() string {
 	return "0x" + strconv.FormatUint(uint64(addr.value), 16)
 }
+
+func (addr Address) String() string {
+	return addr.AsHex()
+}

@@ -199,7 +199,7 @@ func (p Process) ReadMemoryAsIL2CPPString(address Address) string {
 		return ""
 	}
 	length := int(int32(binary.LittleEndian.Uint32(lengthBuffer)))
-	if length <= 0 {
+	if length <= 0 || length > 4096 {
 		return ""
 	}
 	buffer := p.ReadMemoryAsBytes(address.Inc(0x14), length*2)
@@ -239,6 +239,17 @@ func (p Process) ReadMemoryAsBytes(address Address, size int) []byte {
 	return buffer
 }
 
+// WriteMemoryAsBytes escreve data na memória do processo no endereço
+// informado. Retorna false se a escrita falhar ou gravar menos bytes.
+func (p Process) WriteMemoryAsBytes(address Address, data []byte) bool {
+	processHandle, err := openProcessHandleWithAccess(p.pid, processAllAccess)
+	if err != nil {
+		return false
+	}
+	defer syscall.CloseHandle(processHandle)
+	return writeProcessMemory(processHandle, address.value, data)
+}
+
 func virtualQueryEx(processHandle syscall.Handle, address uintptr) (memoryBasicInformation, bool) {
 	var memoryInfo memoryBasicInformation
 	result, _, _ := virtualQueryExProc.Call(uintptr(processHandle), address, uintptr(unsafe.Pointer(&memoryInfo)), unsafe.Sizeof(memoryInfo))
@@ -258,6 +269,9 @@ func readProcessMemory(processHandle syscall.Handle, address uintptr, size uintp
 	_, _, _ = readProcessMemoryProc.Call(uintptr(processHandle), address, uintptr(unsafe.Pointer(&buffer[0])), size, uintptr(unsafe.Pointer(&bytesRead)))
 	if bytesRead == 0 {
 		return nil, 0
+	}
+	if bytesRead > size {
+		bytesRead = size
 	}
 	return buffer[:bytesRead], int(bytesRead)
 }

@@ -16,7 +16,10 @@ type BreakpointContext struct {
 	RAX        uintptr
 	RBX        uintptr
 	RCX        uintptr
+	RDX        uintptr
 	RDI        uintptr
+	R8         uintptr
+	R9         uintptr
 	RIP        uintptr
 	Resume     func()
 }

@@ -23,6 +23,12 @@ type Process struct {
 	stopped            uint32
 	inCallback         uint32
 	steppingBreakpoint *Breakpoint
+	// ThreadAttachAddress/ThreadDetachAddress são os endereços em memória de
+	// il2cpp_thread_attach/il2cpp_thread_detach (exportados do GameAssembly).
+	// Quando defined, o trampoline de InvokeMethod registra a thread remota no
+	// runtime IL2CPP antes de chamar o método, inicializando o TLS da thread.
+	ThreadAttachAddress Address
+	ThreadDetachAddress Address
 }
 
 func (p Process) PID() int {
