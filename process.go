@@ -3,7 +3,6 @@
 package winproc
 
 import (
-	"encoding/binary"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -73,96 +72,6 @@ func FindProcessesByName(name string) []*Process {
 		err = syscall.Process32Next(snapshot, &processEntry)
 	}
 	return processes
-}
-
-func (p Process) FindMemoryAddressesByBytes(pattern []byte) []Address {
-	if len(pattern) == 0 {
-		return []Address{}
-	}
-
-	processHandle, err := openProcessHandle(p.pid)
-	if err != nil {
-		return []Address{}
-	}
-	defer syscall.CloseHandle(processHandle)
-
-	addresses := []Address{}
-	var address uintptr
-	for {
-		memoryInfo, ok := virtualQueryEx(processHandle, address)
-		if !ok {
-			break
-		}
-
-		nextAddress := memoryInfo.BaseAddress + memoryInfo.RegionSize
-		if nextAddress <= address {
-			break
-		}
-
-		if memoryInfo.State == memCommit && isReadableProtection(memoryInfo.Protect) {
-			var tail []byte
-			for chunkAddress := memoryInfo.BaseAddress; chunkAddress < nextAddress; {
-				chunkSize := nextAddress - chunkAddress
-				if chunkSize > processMemoryChunkSize {
-					chunkSize = processMemoryChunkSize
-				}
-
-				chunk, bytesRead := readProcessMemory(processHandle, chunkAddress, chunkSize)
-				if bytesRead == 0 {
-					break
-				}
-
-				searchBuffer := append(tail, chunk...)
-				searchBase := chunkAddress - uintptr(len(tail))
-				addresses = append(addresses, findPatternAddresses(searchBuffer, searchBase, pattern)...)
-
-				if len(pattern) > 1 && len(searchBuffer) > 0 {
-					tailLength := len(pattern) - 1
-					if tailLength > len(searchBuffer) {
-						tailLength = len(searchBuffer)
-					}
-					tail = append([]byte(nil), searchBuffer[len(searchBuffer)-tailLength:]...)
-				} else {
-					tail = nil
-				}
-
-				chunkAddress += uintptr(bytesRead)
-			}
-		}
-
-		address = nextAddress
-	}
-	return addresses
-}
-
-func (p Process) ReadMemoryAsInt(address Address) int {
-	buffer := p.ReadMemoryAsBytes(address, memoryIntSize)
-	if buffer == nil {
-		return 0
-	}
-	return int(binary.LittleEndian.Uint32(buffer))
-}
-
-func (p Process) ReadMemoryAsAddress(address Address, byteSize int) Address {
-	buffer := p.ReadMemoryAsBytes(address, byteSize)
-	if buffer == nil {
-		return Address{value: 0}
-	}
-	return Address{value: uintptr(binary.LittleEndian.Uint64(buffer))}
-}
-
-func (p Process) ReadMemoryAsBytes(address Address, size int) []byte {
-	processHandle, err := openProcessHandle(p.pid)
-	if err != nil {
-		return nil
-	}
-	defer syscall.CloseHandle(processHandle)
-
-	buffer, bytesRead := readProcessMemory(processHandle, address.value, uintptr(size))
-	if bytesRead < size {
-		return nil
-	}
-	return buffer
 }
 
 func (p *Process) EnableDebugMode() {

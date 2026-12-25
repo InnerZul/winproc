@@ -3,7 +3,6 @@
 package winproc
 
 import (
-	"bytes"
 	"runtime"
 	"sync/atomic"
 	"syscall"
@@ -11,40 +10,25 @@ import (
 )
 
 const (
-	processVMRead                            = 0x0010
-	processVMWrite                           = 0x0020
-	processVMOperation                       = 0x0008
-	processAllAccess                         = 0x001F0FFF
-	threadGetContext                         = 0x00000008
-	threadSetContext                         = 0x00000010
-	memCommit                                = 0x1000
-	memoryIntSize                            = 4
-	processMemoryChunkSize           uintptr = 64 * 1024
-	debugEventException                      = 1
-	debugEventCreateProcess                  = 3
-	debugEventExitProcess                    = 5
-	exceptionBreakpoint                      = 0x80000003
-	exceptionSingleStep                      = 0x80000004
-	debugContinue                            = 0x00010002
-	debugContinueExceptionNotHandled         = 0x80010001
-	contextControl                           = 0x100001
-	contextInteger                           = 0x100002
-	trapFlag                                 = 0x100
-	infiniteWait                             = 0xFFFFFFFF
-	breakpointByte                           = 0xCC
+	processVMRead                    = 0x0010
+	processVMWrite                   = 0x0020
+	processVMOperation               = 0x0008
+	processAllAccess                 = 0x001F0FFF
+	threadGetContext                 = 0x00000008
+	threadSetContext                 = 0x00000010
+	debugEventException              = 1
+	debugEventCreateProcess          = 3
+	debugEventExitProcess            = 5
+	exceptionBreakpoint              = 0x80000003
+	exceptionSingleStep              = 0x80000004
+	debugContinue                    = 0x00010002
+	debugContinueExceptionNotHandled = 0x80010001
+	contextControl                   = 0x100001
+	contextInteger                   = 0x100002
+	trapFlag                         = 0x100
+	infiniteWait                     = 0xFFFFFFFF
+	breakpointByte                   = 0xCC
 )
-
-type memoryBasicInformation struct {
-	BaseAddress       uintptr
-	AllocationBase    uintptr
-	AllocationProtect uint32
-	alignment1        uint32
-	RegionSize        uintptr
-	State             uint32
-	Protect           uint32
-	Type              uint32
-	alignment2        uint32
-}
 
 type debugEvent struct {
 	Type                 uint32
@@ -128,54 +112,6 @@ func openProcessHandle(processID int) (syscall.Handle, error) {
 
 func openProcessHandleWithAccess(processID int, access uint32) (syscall.Handle, error) {
 	return syscall.OpenProcess(access, false, uint32(processID))
-}
-
-func virtualQueryEx(processHandle syscall.Handle, address uintptr) (memoryBasicInformation, bool) {
-	var memoryInfo memoryBasicInformation
-	result, _, _ := virtualQueryExProc.Call(uintptr(processHandle), address, uintptr(unsafe.Pointer(&memoryInfo)), unsafe.Sizeof(memoryInfo))
-	if result == 0 {
-		return memoryBasicInformation{}, false
-	}
-	return memoryInfo, true
-}
-
-func readProcessMemory(processHandle syscall.Handle, address uintptr, size uintptr) ([]byte, int) {
-	if size == 0 {
-		return nil, 0
-	}
-
-	buffer := make([]byte, size)
-	var bytesRead uintptr
-	_, _, _ = readProcessMemoryProc.Call(uintptr(processHandle), address, uintptr(unsafe.Pointer(&buffer[0])), size, uintptr(unsafe.Pointer(&bytesRead)))
-	if bytesRead == 0 {
-		return nil, 0
-	}
-	return buffer[:bytesRead], int(bytesRead)
-}
-
-func isReadableProtection(protect uint32) bool {
-	switch protect & 0xFF {
-	case syscall.PAGE_READONLY, syscall.PAGE_READWRITE, syscall.PAGE_WRITECOPY, syscall.PAGE_EXECUTE_READ, syscall.PAGE_EXECUTE_READWRITE, syscall.PAGE_EXECUTE_WRITECOPY:
-		return true
-	default:
-		return false
-	}
-}
-
-func findPatternAddresses(buffer []byte, base uintptr, pattern []byte) []Address {
-	addresses := []Address{}
-	searchOffset := 0
-	for searchOffset < len(buffer) {
-		index := bytes.Index(buffer[searchOffset:], pattern)
-		if index == -1 {
-			break
-		}
-
-		offset := searchOffset + index
-		addresses = append(addresses, Address{value: base + uintptr(offset)})
-		searchOffset = offset + 1
-	}
-	return addresses
 }
 
 func (p *Process) debugLoop() {
