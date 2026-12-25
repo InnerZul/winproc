@@ -37,7 +37,18 @@ type invokeParam struct {
 // demais → pilha. Floats usam XMM0–3. Suporta int*, uint*, uintptr, bool,
 // float32/64, string (alocada no processo alvo) e Address.
 // O retorno é o RAX (e XMM0) da chamada, para converter com os métodos de RemoteValue.
+// InvokeMethod chama um método no processo alvo em uma nova thread e retorna
+// o resultado. É a forma simples de uso: parâmetros variadic e nenhuma
+// customização do trampoline. Para customizar o trampoline (ex.: registrar a
+// thread no runtime IL2CPP), use InvokeMethodCustom.
 func (p Process) InvokeMethod(address Address, params ...interface{}) RemoteValue {
+	return p.InvokeMethodCustom(address, params, InvokeMethodConfig{})
+}
+
+// InvokeMethodCustom é InvokeMethod com configuração: os parâmetros são
+// passados como slice e o trampoline pode ser customizado via
+// InvokeMethodConfig.
+func (p Process) InvokeMethodCustom(address Address, params []interface{}, config InvokeMethodConfig) RemoteValue {
 	if len(params) > maxInvokeParams {
 		return RemoteValue{process: p}
 	}
@@ -113,7 +124,7 @@ func (p Process) InvokeMethod(address Address, params ...interface{}) RemoteValu
 	xmmSlot := resultSlot + 8
 	savedRspSlot := xmmSlot + 8
 
-	code := buildTrampoline(trampoline, address.value, argsBlock, resultSlot, xmmSlot, savedRspSlot, values, p.ThreadAttachAddress.value, p.ThreadDetachAddress.value)
+	code := buildTrampoline(trampoline, address.value, argsBlock, resultSlot, xmmSlot, savedRspSlot, values, config)
 	if !writeProcessMemory(processHandle, trampoline, code) {
 		return RemoteValue{process: p}
 	}
@@ -190,6 +201,54 @@ func writeProcessMemory(processHandle syscall.Handle, address uintptr, data []by
 	return result != 0 && bytesWritten == uintptr(len(data))
 }
 
+// TrampolinePhase indica o momento em que o callback de customização parcial
+// do trampoline é chamado durante a geração do stub.
+type TrampolinePhase int
+
+const (
+	// TrampolineBeforeMethod: após alinhar a pilha, antes de carregar os
+	// argumentos e chamar o método.
+	TrampolineBeforeMethod TrampolinePhase = iota
+	// TrampolineAfterMethod: após salvar o resultado, antes de restaurar a
+	// pilha e retornar.
+	TrampolineAfterMethod
+)
+
+// TrampolineBuilder permite customizar o trampoline emitido por
+// InvokeMethodCustom. Expõe apenas Emit: as instruções são montadas com os
+// helpers de pacote (MovRaxImm64, CallAddress, etc.) e passadas a Emit.
+type TrampolineBuilder struct {
+	stub *stubBuilder
+}
+
+// Emit adiciona bytes brutos ao trampoline.
+func (b *TrampolineBuilder) Emit(bytes ...byte) { b.stub.emit(bytes...) }
+
+// TrampolineLayout descreve os endereços dos slots e do método usados pelo
+// trampoline padrão. É passado ao callback de customização total para que
+// ele possa emitir um stub completo.
+type TrampolineLayout struct {
+	MethodAddress uintptr
+	ArgsBlock     uintptr
+	ResultSlot    uintptr
+	XmmSlot       uintptr
+	SavedRspSlot  uintptr
+}
+
+// InvokeMethodConfig configura uma chamada InvokeMethodCustom.
+type InvokeMethodConfig struct {
+	// Trampoline, quando não nulo, substitui por completo a geração do
+	// trampoline padrão. O callback recebe o builder e o layout e emite o
+	// stub inteiro.
+	Trampoline func(b *TrampolineBuilder, layout TrampolineLayout)
+
+	// CustomizeTrampoline é chamado nas fases TrampolineBeforeMethod e
+	// TrampolineAfterMethod para inserções parciais no trampoline padrão
+	// (ex.: il2cpp_thread_attach/detach ao registrar a thread remota).
+	// Ignorado quando Trampoline está definido.
+	CustomizeTrampoline func(b *TrampolineBuilder, phase TrampolinePhase)
+}
+
 // buildTrampoline gera o stub executado na nova thread:
 //
 //	mov [savedRspSlot], rsp     (salva rsp original)
@@ -207,8 +266,22 @@ func writeProcessMemory(processHandle syscall.Handle, address uintptr, data []by
 // mais de 2 GB do método. As cargas rip-relative apontam para slots na
 // mesma alocação, então sempre cabem em rel32. O alinhamento explícito da
 // pilha evita access violation em métodos que usam instruções SSE.
-func buildTrampoline(base, methodAddress, argsBlock, resultSlot, xmmSlot, savedRspSlot uintptr, params []invokeParam, threadAttach, threadDetach uintptr) []byte {
+func buildTrampoline(base, methodAddress, argsBlock, resultSlot, xmmSlot, savedRspSlot uintptr, params []invokeParam, config InvokeMethodConfig) []byte {
 	builder := &stubBuilder{}
+	publicBuilder := &TrampolineBuilder{stub: builder}
+
+	// Customização total: o callback substitui o trampoline padrão e emite o
+	// stub inteiro a partir do layout informado.
+	if config.Trampoline != nil {
+		config.Trampoline(publicBuilder, TrampolineLayout{
+			MethodAddress: methodAddress,
+			ArgsBlock:     argsBlock,
+			ResultSlot:    resultSlot,
+			XmmSlot:       xmmSlot,
+			SavedRspSlot:  savedRspSlot,
+		})
+		return builder.code
+	}
 	// mov [savedRspSlot], rsp
 	builder.emit(0x48, 0x89, 0x25)
 	builder.emitRel32(base, savedRspSlot)
@@ -217,15 +290,10 @@ func buildTrampoline(base, methodAddress, argsBlock, resultSlot, xmmSlot, savedR
 	// sub rsp, 0x20 (shadow space)
 	builder.emit(0x48, 0x83, 0xec, 0x20)
 
-	// Registra a thread no runtime IL2CPP (il2cpp_thread_attach(NULL)).
-	// Sem isso, o TLS da thread não é inicializado e helpers que usam
-	// TlsGetValue (ex.: generic sharing, delegates LINQ) causal access
-	// violation em threads criadas por CreateRemoteThread.
-	if threadAttach != 0 {
-		builder.emit(0x33, 0xc9) // xor ecx, ecx (image = NULL)
-		builder.emit(0x48, 0xb8) // mov rax, imm64
-		builder.emitUint64(threadAttach)
-		builder.emit(0xff, 0xd0) // call rax
+	// Fase BeforeMethod: o callback pode emitir instruções extras antes de
+	// carregar os argumentos e chamar o método (ex.: il2cpp_thread_attach).
+	if config.CustomizeTrampoline != nil {
+		config.CustomizeTrampoline(publicBuilder, TrampolineBeforeMethod)
 	}
 
 	intRegCount := 0
@@ -273,11 +341,10 @@ func buildTrampoline(base, methodAddress, argsBlock, resultSlot, xmmSlot, savedR
 	builder.emit(0xf2, 0x0f, 0x11, 0x05)
 	builder.emitRel32(base, xmmSlot)
 
-	// il2cpp_thread_detach()
-	if threadDetach != 0 {
-		builder.emit(0x48, 0xb8) // mov rax, imm64
-		builder.emitUint64(threadDetach)
-		builder.emit(0xff, 0xd0) // call rax
+	// Fase AfterMethod: o callback pode emitir instruções extras após salvar
+	// o resultado e antes de restaurar a pilha (ex.: il2cpp_thread_detach).
+	if config.CustomizeTrampoline != nil {
+		config.CustomizeTrampoline(publicBuilder, TrampolineAfterMethod)
 	}
 
 	// mov rsp, [savedRspSlot]; ret
