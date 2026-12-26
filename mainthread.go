@@ -110,13 +110,13 @@ func (p Process) InvokeMethodCustomOnMainThread(address Address, params []interf
 			return RemoteValue{process: p}
 		}
 	}
-	if _, err := p.LoadLibraryInRemoteProcess(dllPath); err != nil {
+	if _, err := p.LoadLibrary(dllPath); err != nil {
 		return RemoteValue{process: p}
 	}
 
 	// Obtém a base da DLL no processo remoto e chama InstallMainThreadHook
 	// remotamente para instalar o WNDPROC na janela principal.
-	remoteBase, err := p.GetRemoteModuleBase(mainThreadHookDllName)
+	remoteBase, err := p.GetModuleBase(mainThreadHookDllName)
 	if err != nil {
 		return RemoteValue{process: p}
 	}
@@ -186,8 +186,7 @@ func LocalExportOffset(dllPath, exportName string) (uintptr, error) {
 	return procAddr - uintptr(h), nil
 }
 
-// GetRemoteModuleBase retorna a base de um módulo carregado no processo alvo.
-func (p Process) GetRemoteModuleBase(moduleName string) (uintptr, error) {
+func (p Process) GetModuleBase(moduleName string) (uintptr, error) {
 	processHandle, err := openProcessHandleWithAccess(p.pid, processAllAccess)
 	if err != nil {
 		return 0, err

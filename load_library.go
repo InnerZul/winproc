@@ -13,12 +13,12 @@ var (
 	getExitCodeThreadProc = kernel32DLL.NewProc("GetExitCodeThread")
 )
 
-// LoadLibraryInRemoteProcess loads a DLL into the target process and returns
+// LoadLibrary loads a DLL into the target process and returns
 // the low 32 bits of the remote HMODULE (the thread's exit code). If the DLL
 // is already loaded, Windows only increments the reference count and returns
 // the same handle — the call serves to ensure loading in an idempotent way.
 // Generic: can be used to inject any DLL into the target process.
-func (p Process) LoadLibraryInRemoteProcess(dllPath string) (uintptr, error) {
+func (p Process) LoadLibrary(dllPath string) (uintptr, error) {
 	processHandle, err := openProcessHandleWithAccess(p.pid, processAllAccess)
 	if err != nil {
 		return 0, err

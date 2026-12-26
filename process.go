@@ -14,6 +14,7 @@ import (
 type Process struct {
 	pid                int
 	name               string
+	path               string
 	createdAt          time.Time
 	breakpoints        []*Breakpoint
 	debugging          uint32
@@ -23,6 +24,7 @@ type Process struct {
 	stopped            uint32
 	inCallback         uint32
 	steppingBreakpoint *Breakpoint
+	exitStatePtr       unsafe.Pointer
 }
 
 func (p Process) PID() int {
@@ -31,6 +33,43 @@ func (p Process) PID() int {
 
 func (p Process) Name() string {
 	return p.name
+}
+
+// IsAlive informa se o processo ainda está em execução.
+// Retorna false se o processo terminou ou se não foi possível abrir um handle.
+func (p *Process) IsAlive() bool {
+	handle, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, uint32(p.pid))
+	if err != nil {
+		return false
+	}
+	defer syscall.CloseHandle(handle)
+
+	event, err := syscall.WaitForSingleObject(handle, 0)
+	return err == nil && event == syscall.WAIT_TIMEOUT
+}
+
+var queryFullProcessImageNameWProc = kernel32DLL.NewProc("QueryFullProcessImageNameW")
+
+func (p *Process) Path() (string, error) {
+	if p.path != "" {
+		return p.path, nil
+	}
+	const processQueryLimitedInformation = 0x1000
+	handle, err := syscall.OpenProcess(processQueryLimitedInformation, false, uint32(p.pid))
+	if err != nil {
+		return "", fmt.Errorf("abrir processo %d: %w", p.pid, err)
+	}
+	defer syscall.CloseHandle(handle)
+
+	buf := make([]uint16, 1024)
+	size := uint32(len(buf))
+	r, _, callErr := queryFullProcessImageNameWProc.Call(
+		uintptr(handle), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))
+	if r == 0 {
+		return "", fmt.Errorf("QueryFullProcessImageNameW falhou para processo %d: %v", p.pid, callErr)
+	}
+	p.path = syscall.UTF16ToString(buf[:size])
+	return p.path, nil
 }
 
 func (p Process) CreatedAt() (time.Time, error) {
