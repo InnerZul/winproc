@@ -1,17 +1,19 @@
 //go:build windows
 
-package winproc
+package winproc_test
 
 import (
 	"os"
 	"runtime"
 	"testing"
 	"unsafe"
+
+	"github.com/InnerZul/winproc"
 )
 
-func currentProcessForTest(t *testing.T) *Process {
+func currentProcessForTest(t *testing.T) *winproc.Process {
 	t.Helper()
-	process, err := Processes().FindByPID(os.Getpid())
+	process, err := winproc.Processes().FindByPID(os.Getpid())
 	if err != nil {
 		t.Fatalf("FindByPID(%d): %v", os.Getpid(), err)
 	}
@@ -37,7 +39,7 @@ func TestV2MemoryReadWriteAndAllocate(t *testing.T) {
 	memory := process.Memory()
 
 	value := int32(100)
-	address := NewAddress(uintptr(unsafe.Pointer(&value)))
+	address := winproc.NewAddress(uintptr(unsafe.Pointer(&value)))
 	read, err := memory.ReadInt32(address)
 	if err != nil {
 		t.Fatalf("ReadInt32: %v", err)
@@ -75,10 +77,10 @@ func TestV2MemoryReadWriteAndAllocate(t *testing.T) {
 			t.Fatalf("byte %d = %d, esperado %d", i, got[i], payload[i])
 		}
 	}
-	if err := memory.Protect(remote, 4096, ProtectReadOnly); err != nil {
+	if err := memory.Protect(remote, 4096, winproc.ProtectReadOnly); err != nil {
 		t.Fatalf("Protect(ReadOnly): %v", err)
 	}
-	if err := memory.Protect(remote, 4096, ProtectReadWrite); err != nil {
+	if err := memory.Protect(remote, 4096, winproc.ProtectReadWrite); err != nil {
 		t.Fatalf("Protect(ReadWrite): %v", err)
 	}
 }
@@ -98,7 +100,7 @@ func TestV2ModulesFindByName(t *testing.T) {
 }
 
 func TestV2Version(t *testing.T) {
-	if Version != "2.0.0" {
-		t.Fatalf("Version = %q, esperado 2.0.0", Version)
+	if winproc.Version != "2.0.0" {
+		t.Fatalf("Version = %q, esperado 2.0.0", winproc.Version)
 	}
 }
