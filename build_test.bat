@@ -19,7 +19,7 @@ echo ERRO: GCC (gcc) ou MSVC (cl) nao encontrado no PATH.
 exit /b 1
 
 :gcc
-gcc -std=c99 -O2 -Wall -Wextra -o "%BIN_DIR%\c_multiplier.exe" "%SOURCE_DIR%\c_multiplier.c"
+gcc -std=c99 -O0 -Wall -Wextra -o "%BIN_DIR%\c_multiplier.exe" "%SOURCE_DIR%\c_multiplier.c"
 if errorlevel 1 exit /b 1
 echo Executavel gerado em "%BIN_DIR%\c_multiplier.exe"
 exit /b 0
