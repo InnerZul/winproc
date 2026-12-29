@@ -1,0 +1,41 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "type": "shell",
+            "label": "C/C++: criar pasta bin/test",
+            "command": "cmd.exe",
+            "args": [
+                "/c",
+                "if not exist \"${workspaceFolder}\\bin\\test\" mkdir \"${workspaceFolder}\\bin\\test\""
+            ],
+            "problemMatcher": []
+        },
+        {
+            "type": "cppbuild",
+            "label": "C/C++: gcc.exe build active file",
+            "command": "C:\\msys64\\ucrt64\\bin\\gcc.exe",
+            "args": [
+                "-std=c99",
+                "-g",
+                "-fdiagnostics-color=always",
+                "${file}",
+                "-o",
+                "${workspaceFolder}\\bin\\test\\${fileBasenameNoExtension}.exe"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "dependsOn": "C/C++: criar pasta bin/test",
+            "dependsOrder": "sequence",
+            "detail": "Compila o arquivo C aberto no VS Code."
+        }
+    ]
+}

@@ -63,6 +63,16 @@ build_test.bat
 
 O executável será gerado em `bin/test/c_multiplier.exe`. O programa imprime `a * b = c`, solicita os valores de `a` e `b` e imprime `c=<resultado>`.
 
+## Depuração no VS Code
+
+Os arquivos `.vscode/launch.json` e `.vscode/tasks.json` estão configurados para compilar e depurar o arquivo C aberto com GCC/GDB.
+
+1. Abra um arquivo `.c` no VS Code.
+2. Selecione a configuração **Depurar arquivo C atual (GCC)**.
+3. Pressione **F5**. O build é executado antes da depuração e o console externo permite usar `scanf`.
+
+O executável é gerado em `bin/test/<nome-do-arquivo>.exe`.
+
 ## Uso da API v2
 
 As views compartilham o estado interno do mesmo `Process`; não há cópias independentes de breakpoints, debugger ou caches.
