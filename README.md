@@ -23,7 +23,8 @@ winproc/
 ├── *.go
 ├── test/
 │   ├── c/
-│   │   └── c_multiplier.c
+│   │   └── c_multiplier/
+│   │       └── c_multiplier.c
 │   └── v2_test.go
 └── native/
     └── MainThreadHook/
@@ -60,7 +61,7 @@ Para compilar o multiplicador, execute:
 build_test.bat
 ```
 
-O executável será gerado em `bin/test/c_multiplier.exe`. O programa solicita dois valores, chama `multiply(a, b)` e imprime o resultado.
+O executável será gerado em `bin/test/c_multiplier.exe`. O programa imprime `a * b = c`, solicita os valores de `a` e `b` e imprime `c=<resultado>`.
 
 ## Uso da API v2
 

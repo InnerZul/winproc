@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
-set "SOURCE_DIR=%~dp0test\c"
+set "SOURCE_DIR=%~dp0test\c\c_multiplier"
 set "BIN_DIR=%~dp0bin\test"
 set "BUILD_DIR=%~dp0build\test"
 
