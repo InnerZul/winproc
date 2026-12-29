@@ -30,7 +30,7 @@ func TestCMultiplierPatchToDivision(t *testing.T) {
 		t.Skip("teste de integração com processo Windows")
 	}
 
-	executable := buildMultiplier(t)
+	executable := multiplierExecutable(t)
 	command := exec.Command(executable)
 	stdin, err := command.StdinPipe()
 	if err != nil {

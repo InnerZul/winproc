@@ -35,7 +35,7 @@ func TestCMultiplierRemoteCallAndStdin(t *testing.T) {
 		t.Skip("teste de integração com processo Windows")
 	}
 
-	executable := buildMultiplier(t)
+	executable := multiplierExecutable(t)
 	command := exec.Command(executable)
 	stdin, err := command.StdinPipe()
 	if err != nil {
@@ -111,41 +111,18 @@ func TestCMultiplierRemoteCallAndStdin(t *testing.T) {
 	t.Logf("saída validada do c_multiplier.exe:\n%s", output)
 }
 
-func buildMultiplier(t *testing.T) string {
+func multiplierExecutable(t *testing.T) string {
 	t.Helper()
 	_, filename, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("não foi possível localizar o arquivo do teste")
 	}
 	root := filepath.Clean(filepath.Join(filepath.Dir(filename), "..", "..", ".."))
-	command := exec.Command("cmd.exe", "/c", "build_test.bat")
-	command.Dir = root
-	if environment := compilerEnvironment(); environment != nil {
-		command.Env = environment
+	executable := filepath.Join(root, "bin", "test", "c_multiplier.exe")
+	if _, err := os.Stat(executable); err != nil {
+		t.Fatalf("executável não encontrado em %s; execute build_test.bat antes de rodar os testes: %v", executable, err)
 	}
-	output, err := command.CombinedOutput()
-	if err != nil {
-		t.Fatalf("build_test.bat: %v\n%s", err, output)
-	}
-	return filepath.Join(root, "bin", "test", "c_multiplier.exe")
-}
-
-// compilerEnvironment evita que o PATH do Git Bash escolha binários
-// incompatíveis de as/ld para o GCC encontrado pelo build_test.bat.
-func compilerEnvironment() []string {
-	gcc, err := exec.LookPath("gcc")
-	if err != nil {
-		return nil
-	}
-	environment := os.Environ()
-	prefix := filepath.Dir(gcc)
-	for i, entry := range environment {
-		if strings.HasPrefix(strings.ToUpper(entry), "PATH=") {
-			environment[i] = "PATH=" + prefix + ";" + strings.SplitN(entry, "=", 2)[1]
-			return environment
-		}
-	}
-	return append(environment, "PATH="+prefix)
+	return executable
 }
 
 func findMultiplyAddress(process *winproc.Process) (winproc.Address, error) {

@@ -225,6 +225,16 @@ A v2 é uma quebra de API: os métodos antigos foram removidos, não mantidos co
 
 ## Validação
 
+Antes de rodar os testes de integração, execute uma vez o build do executável C:
+
+```bat
+build_test.bat
+```
+
+Os testes não compilam o executável automaticamente. Eles usam `bin/test/c_multiplier.exe` e informam se for necessário executar o build.
+
+Depois disso:
+
 ```bat
 gofmt -w *.go
 go test ./...
