@@ -27,8 +27,10 @@ winproc/
 │   │   │   └── c_multiplier.c
 │   │   ├── c_sum/
 │   │   │   └── c_sum.c
-│   │   └── c_gui/
-│   │       └── c_gui.c
+│   │   ├── c_gui/
+│   │   │   └── c_gui.c
+│   │   └── c_incrementer/
+│   │       └── c_incrementer.c
 │   └── v2_test.go
 └── native/
     └── MainThreadHook/
@@ -65,7 +67,7 @@ Para compilar os programas de teste, execute:
 build_test.bat
 ```
 
-Os executáveis serão gerados em `bin/test/c_multiplier.exe`, `bin/test/c_sum.exe` e `bin/test/c_gui.exe`. O primeiro imprime `a * b = c`, solicita os valores de `a` e `b` e imprime `c=<resultado>`. O segundo implementa `a + b + c + d = e`, solicita quatro valores e imprime `e=<resultado>`. O terceiro é uma aplicação Win32 simples que cria uma janela e exporta `add5`, usada para testar `OnMainThread().Call` com cinco parâmetros. Esse teste também requer `bin/release/MainThreadHook.dll`, gerado por `build.bat`.
+Os executáveis serão gerados em `bin/test/c_multiplier.exe`, `bin/test/c_sum.exe`, `bin/test/c_gui.exe` e `bin/test/c_incrementer.exe`. O primeiro imprime `a * b = c`, solicita os valores de `a` e `b` e imprime `c=<resultado>`. O segundo implementa `a + b + c + d = e`, solicita quatro valores e imprime `e=<resultado>`. O terceiro é uma aplicação Win32 simples que cria uma janela e exporta `add5`, usada para testar `OnMainThread().Call` com cinco parâmetros. Esse teste também requer `bin/release/MainThreadHook.dll`, gerado por `build.bat`. O quarto solicita números repetidamente e imprime um contador que começa em `1000` e aumenta a cada entrada.
 
 ## Depuração no VS Code
 
