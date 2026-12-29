@@ -48,7 +48,7 @@ No Windows, execute na raiz do projeto:
 build.bat
 ```
 
-O script usa CMake quando disponível e, como alternativa, procura os compiladores GCC (`gcc`) ou MSVC (`cl`). A DLL é gerada em `build/release/MainThreadHook.dll`.
+O script usa CMake quando disponível e, como alternativa, procura os compiladores GCC (`gcc`) ou MSVC (`cl`). A DLL é gerada em `bin/release/MainThreadHook.dll`.
 
 Também é possível compilar manualmente com CMake 3.16 ou superior:
 
@@ -65,7 +65,7 @@ Para compilar os programas de teste, execute:
 build_test.bat
 ```
 
-Os executáveis serão gerados em `bin/test/c_multiplier.exe`, `bin/test/c_sum.exe` e `bin/test/c_gui.exe`. O primeiro imprime `a * b = c`, solicita os valores de `a` e `b` e imprime `c=<resultado>`. O segundo implementa `a + b + c + d = e`, solicita quatro valores e imprime `e=<resultado>`. O terceiro é uma aplicação Win32 simples que cria uma janela e exporta `add5`, usada para testar `OnMainThread().Call` com cinco parâmetros. Esse teste também requer `build/release/MainThreadHook.dll`, gerado por `build.bat`.
+Os executáveis serão gerados em `bin/test/c_multiplier.exe`, `bin/test/c_sum.exe` e `bin/test/c_gui.exe`. O primeiro imprime `a * b = c`, solicita os valores de `a` e `b` e imprime `c=<resultado>`. O segundo implementa `a + b + c + d = e`, solicita quatro valores e imprime `e=<resultado>`. O terceiro é uma aplicação Win32 simples que cria uma janela e exporta `add5`, usada para testar `OnMainThread().Call` com cinco parâmetros. Esse teste também requer `bin/release/MainThreadHook.dll`, gerado por `build.bat`.
 
 ## Depuração no VS Code
 
@@ -172,7 +172,7 @@ result, err := process.Functions().OnMainThread().Call(address, param1, param2)
 _, _ = result, err
 ```
 
-`CallOptions` mantém `Trampoline`, `CustomizeTrampoline`, `DllPath` e `Timeout`. Para localizar automaticamente a DLL, o pacote procura `MainThreadHook.dll` no diretório atual, junto ao executável, em `build/release`, no caminho legado `native/bin` e no `PATH`.
+`CallOptions` mantém `Trampoline`, `CustomizeTrampoline`, `DllPath` e `Timeout`. Para localizar automaticamente a DLL, o pacote procura `MainThreadHook.dll` no diretório atual, junto ao executável, em `bin/release`, no caminho legado `native/bin` e no `PATH`.
 
 ### Modules
 
@@ -236,7 +236,7 @@ build.bat
 build_test.bat
 ```
 
-Os testes não compilam os executáveis automaticamente. Eles usam os arquivos em `bin/test` e `build/release` e informam se for necessário executar os builds.
+Os testes não compilam os executáveis automaticamente. Eles usam os arquivos em `bin/test` e `bin/release` e informam se for necessário executar os builds.
 
 Depois disso:
 

@@ -4,7 +4,7 @@ cd /d "%~dp0"
 
 set "SOURCE_DIR=%~dp0native\MainThreadHook"
 set "BUILD_DIR=%~dp0build"
-set "BIN_DIR=%~dp0build\release"
+set "BIN_DIR=%~dp0bin\release"
 
 if not exist "%BIN_DIR%" mkdir "%BIN_DIR%"
 

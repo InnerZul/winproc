@@ -85,7 +85,7 @@ func guiExecutable(t *testing.T) string {
 
 func mainThreadHookDll(t *testing.T) string {
 	t.Helper()
-	dllPath := filepath.Join(guiTestRoot(t), "build", "release", "MainThreadHook.dll")
+	dllPath := filepath.Join(guiTestRoot(t), "bin", "release", "MainThreadHook.dll")
 	if _, err := os.Stat(dllPath); err != nil {
 		t.Fatalf("DLL não encontrada em %s; execute build.bat antes de rodar os testes: %v", dllPath, err)
 	}

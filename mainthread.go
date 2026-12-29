@@ -139,13 +139,13 @@ func findMainThreadHookDll() string {
 		exeDir := filepath.Dir(executable)
 		candidates = append(candidates,
 			filepath.Join(exeDir, mainThreadHookDllName),
-			filepath.Join(exeDir, "build", "release", mainThreadHookDllName),
+			filepath.Join(exeDir, "bin", "release", mainThreadHookDllName),
 			filepath.Join(exeDir, "native", "bin", mainThreadHookDllName),
 		)
 	}
 	if workingDir, err := os.Getwd(); err == nil {
 		candidates = append(candidates,
-			filepath.Join(workingDir, "build", "release", mainThreadHookDllName),
+			filepath.Join(workingDir, "bin", "release", mainThreadHookDllName),
 			filepath.Join(workingDir, "native", "bin", mainThreadHookDllName),
 		)
 	}
