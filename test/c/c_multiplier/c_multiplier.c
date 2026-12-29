@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 
 double multiply(double a, double b) {
     return a * b;
@@ -27,5 +28,7 @@ int main(void) {
 
     c = multiply(a, b);
     printf("c=%g\n", c);
+    fflush(stdout);
+    system("pause");
     return 0;
 }
