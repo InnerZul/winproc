@@ -5,20 +5,16 @@
 
 int main(void) {
     int counter = 1000;
-    double input;
+    char line[128];
 
-    for (;;) {
-        printf("Digite um numero: ");
-        fflush(stdout);
+    printf("%d\n", counter);
+    fflush(stdout);
 
-        if (scanf("%lf", &input) != 1) {
-            if (feof(stdin)) return 0;
-            fprintf(stderr, "Valor invalido.\n");
-            return 1;
-        }
-
+    while (fgets(line, sizeof(line), stdin) != NULL) {
+        counter++;
         printf("%d\n", counter);
         fflush(stdout);
-        counter++;
     }
+
+    return 0;
 }
