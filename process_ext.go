@@ -3,6 +3,7 @@
 package winproc
 
 import (
+	"fmt"
 	"runtime"
 	"sync/atomic"
 	"syscall"
@@ -124,9 +125,20 @@ func (p *Process) debugLoop() {
 	}()
 	// Attach on this thread: WaitForDebugEvent and ContinueDebugEvent
 	// must run on the same OS thread that called DebugActiveProcess.
-	if result, _, _ := debugActiveProcessProc.Call(uintptr(p.pid)); result == 0 {
+	result, _, callErr := debugActiveProcessProc.Call(uintptr(p.pid))
+	if result == 0 {
 		atomic.StoreUint32(&p.debugging, 0)
+		atomic.StoreUint32(&p.stopped, 1)
+		if handle := atomic.SwapUint64(&p.debugHandle, 0); handle != 0 {
+			syscall.CloseHandle(syscall.Handle(handle))
+		}
+		if p.debugReady != nil {
+			p.debugReady <- fmt.Errorf("winproc: DebugActiveProcess(%d): %v", p.pid, callErr)
+		}
 		return
+	}
+	if p.debugReady != nil {
+		p.debugReady <- nil
 	}
 	// Keep the debuggee alive when this process exits.
 	debugSetProcessKillOnExitProc.Call(uintptr(0))

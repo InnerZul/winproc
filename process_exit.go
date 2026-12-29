@@ -23,7 +23,7 @@ type processExitState struct {
 // O callback é executado em uma goroutine, inclusive se o processo já tiver
 // terminado quando o registro for feito.
 func (p *Process) OnExit(callback ProcessExitCallback) {
-	if callback == nil {
+	if p == nil || callback == nil {
 		return
 	}
 

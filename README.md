@@ -1,0 +1,211 @@
+# winproc
+
+Biblioteca Go para inspecionar e depurar processos Windows. A versão **2.0.0** apresenta uma API fluente organizada em views, com erros explícitos e sem wrappers deprecated da API antiga.
+
+O caminho do módulo permanece:
+
+```text
+github.com/InnerZul/winproc
+```
+
+Não é necessário acrescentar `/v2` ao import. A versão do pacote é exposta por `winproc.Version`.
+
+## Estrutura
+
+```text
+winproc/
+├── go.mod
+├── go.sum
+├── .gitignore
+├── README.md
+├── build.bat
+├── *.go
+└── native/
+    ├── MainThreadHook/
+    │   ├── main.c
+    │   ├── hook.c
+    │   ├── hook.h
+    │   └── CMakeLists.txt
+    └── bin/
+        └── MainThreadHook.dll
+```
+
+Os arquivos Go do pacote permanecem na raiz do módulo. O código nativo e a DLL ficam em `native/`.
+
+## Build da DLL
+
+No Windows, execute na raiz do projeto:
+
+```bat
+build.bat
+```
+
+O script usa CMake quando disponível e, como alternativa, procura os compiladores GCC (`gcc`) ou MSVC (`cl`). A DLL é gerada em `native/bin/MainThreadHook.dll`.
+
+Também é possível compilar manualmente com CMake 3.16 ou superior:
+
+```bat
+cmake -S native/MainThreadHook -B native/build -DCMAKE_BUILD_TYPE=Release
+cmake --build native/build --config Release
+```
+
+## Uso da API v2
+
+As views compartilham o estado interno do mesmo `Process`; não há cópias independentes de breakpoints, debugger ou caches.
+
+### Processes
+
+```go
+process, err := winproc.Processes().FindByPID(1234)
+if err != nil {
+    // trate o erro
+}
+
+running, err := process.IsRunning()
+if err != nil {
+    // trate o erro
+}
+
+processes, err := winproc.Processes().FindByName("notepad.exe")
+if err != nil {
+    // trate o erro
+}
+_ = processes
+```
+
+`FindAll` também está disponível em `Processes()`.
+
+### Memory
+
+```go
+memory := process.Memory()
+
+address, err := memory.Allocate(1024)
+if err != nil {
+    // trate o erro
+}
+defer memory.Free(address)
+
+if err := memory.WriteInt32(address, 100); err != nil {
+    // trate o erro
+}
+if err := memory.Protect(address, 1024, winproc.ProtectReadWrite); err != nil {
+    // trate o erro
+}
+value, err := memory.ReadInt32(address)
+if err != nil {
+    // trate o erro
+}
+_, _ = value, err
+```
+
+A view oferece leitura e escrita tipadas (`ReadInt8`/`WriteInt8` até `ReadInt64`/`WriteInt64`, unsigned, floats e bool), `ReadBytes`/`WriteBytes`, `ReadAddress`, `ReadIL2CPPString`, `ReadRemoteValue`, `Protect`, `FindAll`, `Allocate` e `Free`. As constantes `ProtectReadOnly`, `ProtectReadWrite`, `ProtectExecuteRead` e outras proteções do Windows estão disponíveis para `Protect`.
+
+### Debugger e breakpoints
+
+```go
+debugger := process.Debugger()
+if err := debugger.Attach(); err != nil {
+    // trate o erro
+}
+defer debugger.Detach()
+
+breakpoint, err := debugger.AddBreakpoint(address, func(context winproc.BreakpointContext) {
+    // inspecione o contexto e chame context.Resume quando necessário
+})
+if err != nil {
+    // trate o erro
+}
+
+_ = breakpoint.Enable()
+_ = breakpoint.Disable()
+_ = breakpoint.Remove()
+```
+
+### Functions
+
+```go
+functions := process.Functions()
+result, err := functions.Call(address, param1, param2)
+if err != nil {
+    // trate o erro
+}
+
+result, err = functions.CallWithOptions(address, []any{param1, param2}, winproc.CallOptions{
+    Timeout: 5 * time.Second,
+})
+_, _ = result, err
+```
+
+Para executar na thread principal do processo:
+
+```go
+result, err := process.Functions().OnMainThread().Call(address, param1, param2)
+_, _ = result, err
+```
+
+`CallOptions` mantém `Trampoline`, `CustomizeTrampoline`, `DllPath` e `Timeout`. Para localizar automaticamente a DLL, o pacote procura `MainThreadHook.dll` no diretório atual, junto ao executável, em `native/bin` e no `PATH`.
+
+### Modules
+
+```go
+modules := process.Modules()
+
+module, err := modules.FindByName("MainThreadHook.dll")
+if err != nil {
+    // trate o erro
+}
+loaded, err := modules.Load(`C:\caminho\para\biblioteca.dll`)
+if err != nil {
+    // trate o erro
+}
+export, err := loaded.FindExport("MinhaFuncao")
+if err != nil {
+    // trate o erro
+}
+
+_ = module.BaseAddress()
+_ = module.SizeOfImage()
+_ = module.Name()
+_ = module.Path()
+_ = export.Address()
+_ = loaded.Unload()
+```
+
+`FindAll` retorna todos os módulos visíveis no processo.
+
+### OnExit
+
+`OnExit` continua no nível do processo, pois não depende do debugger estar anexado:
+
+```go
+process.OnExit(func() {
+    // processo encerrado
+})
+```
+
+## Migração da API antiga
+
+A v2 é uma quebra de API: os métodos antigos foram removidos, não mantidos como wrappers deprecated.
+
+| API antiga | API v2 |
+| --- | --- |
+| `FindProcessesByName` | `Processes().FindByName` |
+| `IsAlive` | `IsRunning() (bool, error)` |
+| `ReadMemoryAs...` / `WriteMemoryAsBytes` | `process.Memory().Read...` / `WriteBytes` |
+| `InvokeMethod` | `process.Functions().Call` |
+| `InvokeMethodCustom` | `process.Functions().CallWithOptions` |
+| `InvokeMethodOnMainThread` | `process.Functions().OnMainThread().Call` |
+| `LoadLibrary` / `GetModuleBase` | `process.Modules().Load` / `FindByName` |
+| `Breakpoint.SetEnabled` | `Breakpoint.Enable` / `Disable` |
+
+## Validação
+
+```bat
+gofmt -w *.go
+go test ./...
+go test -race ./...
+go vet ./...
+```
+
+O módulo requer Go 1.25 ou superior.

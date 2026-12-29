@@ -8,13 +8,7 @@
 // Quando a thread principal processa a mensagem customizada MH_MESSAGE,
 // nosso WNDPROC executa o trampoline (ponteiro em wParam) na thread principal
 // e sinaliza conclusão gravando 1 no done flag (lParam).
-//
-// Mensagem:  WM_APP + 0x100
-//   wParam = endereço da função/trampoline a executar (assinatura void(void))
-//   lParam = endereço do done flag (volatile unsigned long long, gravado com 1)
-#include <windows.h>
-
-#define MH_MESSAGE (WM_APP + 0x100)
+#include "hook.h"
 
 static WNDPROC g_OriginalProc = NULL;
 static HWND g_Hwnd = NULL;
@@ -45,7 +39,7 @@ static LRESULT CALLBACK MainThreadHookProc(HWND hwnd, UINT msg, WPARAM wParam, L
     return CallWindowProc(g_OriginalProc, hwnd, msg, wParam, lParam);
 }
 
-__declspec(dllexport) HWND InstallMainThreadHook(void) {
+MH_API HWND InstallMainThreadHook(void) {
     g_LastError = 0;
     HWND hwnd = NULL;
     EnumWindows(EnumProc, (LPARAM)&hwnd);
@@ -71,23 +65,18 @@ __declspec(dllexport) HWND InstallMainThreadHook(void) {
     return hwnd;
 }
 
-__declspec(dllexport) DWORD GetMainThreadHookLastError(void) {
+MH_API DWORD GetMainThreadHookLastError(void) {
     return g_LastError;
 }
 
-__declspec(dllexport) DWORD GetMainThreadHookDebugPid(void) {
+MH_API DWORD GetMainThreadHookDebugPid(void) {
     return g_DebugPid;
 }
 
-__declspec(dllexport) HWND GetMainThreadHookDebugHwnd(void) {
+MH_API HWND GetMainThreadHookDebugHwnd(void) {
     return g_DebugHwnd;
 }
 
-__declspec(dllexport) HWND GetMainThreadHookHwnd(void) {
+MH_API HWND GetMainThreadHookHwnd(void) {
     return g_Hwnd;
-}
-
-BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved) {
-    (void)hinst; (void)reason; (void)reserved;
-    return TRUE;
 }

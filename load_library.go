@@ -3,53 +3,88 @@
 package winproc
 
 import (
+	"encoding/binary"
 	"fmt"
 	"syscall"
 	"unsafe"
 )
 
 var (
-	loadLibraryAProc      = kernel32DLL.NewProc("LoadLibraryA")
+	loadLibraryWProc      = kernel32DLL.NewProc("LoadLibraryW")
+	freeLibraryProc       = kernel32DLL.NewProc("FreeLibrary")
 	getExitCodeThreadProc = kernel32DLL.NewProc("GetExitCodeThread")
 )
 
-// LoadLibrary loads a DLL into the target process and returns
-// the low 32 bits of the remote HMODULE (the thread's exit code). If the DLL
-// is already loaded, Windows only increments the reference count and returns
-// the same handle — the call serves to ensure loading in an idempotent way.
-// Generic: can be used to inject any DLL into the target process.
-func (p Process) LoadLibrary(dllPath string) (uintptr, error) {
+func loadLibraryRemote(p *Process, dllPath string) error {
+	if p == nil {
+		return fmt.Errorf("winproc: processo nulo")
+	}
+	if dllPath == "" {
+		return fmt.Errorf("winproc: caminho da DLL vazio")
+	}
 	processHandle, err := openProcessHandleWithAccess(p.pid, processAllAccess)
 	if err != nil {
-		return 0, err
+		return fmt.Errorf("winproc: OpenProcess(%d): %w", p.pid, err)
 	}
-	defer syscall.CloseHandle(processHandle)
-
-	pathBuffer := allocateString(processHandle, dllPath)
-	if pathBuffer == 0 {
-		return 0, fmt.Errorf("failed to allocate DLL path in target process")
+	buffer := allocateUTF16String(processHandle, dllPath)
+	syscall.CloseHandle(processHandle)
+	if buffer == 0 {
+		return fmt.Errorf("winproc: não foi possível alocar o caminho da DLL no processo remoto")
 	}
-	defer freeMemory(processHandle, pathBuffer)
+	defer func() {
+		handle, openErr := openProcessHandleWithAccess(p.pid, processAllAccess)
+		if openErr == nil {
+			freeMemory(handle, buffer)
+			syscall.CloseHandle(handle)
+		}
+	}()
 
-	threadHandle, _, _ := createRemoteThreadProc.Call(
-		uintptr(processHandle), 0, 0, loadLibraryAProc.Addr(), pathBuffer, 0, 0)
-	if threadHandle == 0 {
-		return 0, fmt.Errorf("CreateRemoteThread failed to load DLL")
-	}
-	defer syscall.CloseHandle(syscall.Handle(threadHandle))
-
-	waitResult, _, _ := waitForSingleObjectProc.Call(threadHandle, invokeTimeoutMs)
-	if waitResult != waitObject0 {
-		return 0, fmt.Errorf("timeout loading DLL %s", dllPath)
-	}
-
-	var exitCode uint32
-	ret, _, _ := getExitCodeThreadProc.Call(threadHandle, uintptr(unsafe.Pointer(&exitCode)))
-	if ret == 0 {
-		return 0, fmt.Errorf("GetExitCodeThread failed")
+	exitCode, err := p.callRemoteFunction(loadLibraryWProc.Addr(), buffer)
+	if err != nil {
+		return fmt.Errorf("winproc: LoadLibraryW: %w", err)
 	}
 	if exitCode == 0 {
-		return 0, fmt.Errorf("LoadLibraryA failed for %s", dllPath)
+		return fmt.Errorf("winproc: LoadLibraryW não carregou %s", dllPath)
 	}
-	return uintptr(exitCode), nil
+	return nil
+}
+
+func allocateUTF16String(processHandle syscall.Handle, value string) uintptr {
+	data, err := syscall.UTF16FromString(value)
+	if err != nil {
+		return 0
+	}
+	bytes := make([]byte, len(data)*2)
+	for i, char := range data {
+		binary.LittleEndian.PutUint16(bytes[i*2:], char)
+	}
+	address := allocateMemory(processHandle, uintptr(len(bytes)))
+	if address == 0 {
+		return 0
+	}
+	var written uintptr
+	result, _, _ := writeProcessMemoryProc.Call(
+		uintptr(processHandle), address, uintptr(unsafe.Pointer(&bytes[0])), uintptr(len(bytes)), uintptr(unsafe.Pointer(&written)))
+	if result == 0 || written != uintptr(len(bytes)) {
+		freeMemory(processHandle, address)
+		return 0
+	}
+	return address
+}
+
+func freeLibraryRemote(p *Process, baseAddress uintptr) error {
+	if p == nil {
+		return fmt.Errorf("winproc: processo nulo")
+	}
+	if baseAddress == 0 {
+		return fmt.Errorf("winproc: módulo com base nula")
+	}
+	exitCode, err := p.callRemoteFunction(freeLibraryProc.Addr(), baseAddress)
+	if err != nil {
+		return fmt.Errorf("winproc: FreeLibrary: %w", err)
+	}
+	if exitCode == 0 {
+		return fmt.Errorf("winproc: FreeLibrary não liberou o módulo")
+	}
+	return nil
 }

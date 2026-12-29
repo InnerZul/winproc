@@ -1,0 +1,18 @@
+# Build nativo
+native/build/
+
+# Artefatos de compilação
+*.test
+*.out
+*.obj
+
+# Arquivos gerados pelo MSVC
+native/bin/*.exp
+native/bin/*.ilk
+native/bin/*.lib
+native/bin/*.pdb
+
+# Sistema e editors
+.vscode/
+.DS_Store
+Thumbs.db

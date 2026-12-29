@@ -4,6 +4,7 @@ package winproc
 
 import (
 	"encoding/binary"
+	"fmt"
 	"math"
 	"syscall"
 	"unsafe"
@@ -32,47 +33,35 @@ type invokeParam struct {
 	floatVal float64
 }
 
-// InvokeMethod chama um endereço (método) em outro processo via CreateRemoteThread.
-// params[0] → RCX (o `this`), params[1] → RDX, params[2] → R8, params[3] → R9,
-// demais → pilha. Floats usam XMM0–3. Suporta int*, uint*, uintptr, bool,
-// float32/64, string (alocada no processo alvo) e Address.
-// O retorno é o RAX (e XMM0) da chamada, para converter com os métodos de RemoteValue.
-// InvokeMethod chama um método no processo alvo em uma nova thread e retorna
-// o resultado. É a forma simples de uso: parâmetros variadic e nenhuma
-// customização do trampoline. Para customizar o trampoline (ex.: registrar a
-// thread no runtime IL2CPP), use InvokeMethodCustom.
-func (p Process) InvokeMethod(address Address, params ...interface{}) RemoteValue {
-	return p.InvokeMethodCustom(address, params, InvokeMethodConfig{})
-}
-
-// InvokeMethodCustom é InvokeMethod com configuração: os parâmetros são
-// passados como slice e o trampoline pode ser customizado via
-// InvokeMethodConfig.
-func (p Process) InvokeMethodCustom(address Address, params []interface{}, config InvokeMethodConfig) RemoteValue {
+// invokeMethodCustom executa uma chamada remota e preserva o erro para o
+// retorno público de Functions.Call.
+func (p *Process) invokeMethodCustom(address Address, params []any, config CallOptions) RemoteValue {
 	if len(params) > maxInvokeParams {
-		return RemoteValue{process: p}
+		return remoteValueError(p, fmt.Errorf("winproc: máximo de %d parâmetros por chamada", maxInvokeParams))
+	}
+	if p == nil {
+		return RemoteValue{err: fmt.Errorf("winproc: processo nulo")}
 	}
 
 	processHandle, err := openProcessHandleWithAccess(p.pid, processAllAccess)
 	if err != nil {
-		return RemoteValue{process: p}
+		return remoteValueError(p, fmt.Errorf("winproc: OpenProcess(%d): %w", p.pid, err))
 	}
 	defer syscall.CloseHandle(processHandle)
 
-	// Converte os parâmetros; strings são alocadas no processo alvo.
 	values, stringBuffers, ok := convertInvokeParams(processHandle, params)
-	if !ok {
-		return RemoteValue{process: p}
-	}
 	defer func() {
 		for _, buffer := range stringBuffers {
 			freeMemory(processHandle, buffer)
 		}
 	}()
+	if !ok {
+		return remoteValueError(p, fmt.Errorf("winproc: falha ao converter os parâmetros da chamada"))
+	}
 
 	trampoline := allocateMemory(processHandle, trampolineSize)
 	if trampoline == 0 {
-		return RemoteValue{process: p}
+		return remoteValueError(p, fmt.Errorf("winproc: VirtualAllocEx falhou para o trampoline"))
 	}
 	defer freeMemory(processHandle, trampoline)
 
@@ -83,7 +72,7 @@ func (p Process) InvokeMethodCustom(address Address, params []interface{}, confi
 
 	code := buildTrampoline(trampoline, address.value, argsBlock, resultSlot, xmmSlot, savedRspSlot, values, config)
 	if !writeProcessMemory(processHandle, trampoline, code) {
-		return RemoteValue{process: p}
+		return remoteValueError(p, fmt.Errorf("winproc: WriteProcessMemory falhou para o trampoline"))
 	}
 
 	argsBytes := make([]byte, len(values)*8)
@@ -95,31 +84,35 @@ func (p Process) InvokeMethodCustom(address Address, params []interface{}, confi
 		binary.LittleEndian.PutUint64(argsBytes[i*8:], bits)
 	}
 	if !writeProcessMemory(processHandle, argsBlock, argsBytes) {
-		return RemoteValue{process: p}
+		return remoteValueError(p, fmt.Errorf("winproc: WriteProcessMemory falhou para os parâmetros"))
 	}
 
 	var threadID uint32
-	threadHandle, _, _ := createRemoteThreadProc.Call(
+	threadHandle, _, callErr := createRemoteThreadProc.Call(
 		uintptr(processHandle), 0, 0, trampoline, 0, 0, uintptr(unsafe.Pointer(&threadID)))
 	if threadHandle == 0 {
-		return RemoteValue{process: p}
+		return remoteValueError(p, fmt.Errorf("winproc: CreateRemoteThread: %v", callErr))
 	}
 	defer syscall.CloseHandle(syscall.Handle(threadHandle))
 
-	waitResult, _, _ := waitForSingleObjectProc.Call(threadHandle, invokeTimeoutMs)
+	waitResult, _, _ := waitForSingleObjectProc.Call(threadHandle, uintptr(config.timeoutMilliseconds()))
 	if waitResult != waitObject0 {
-		return RemoteValue{process: p}
+		return remoteValueError(p, fmt.Errorf("winproc: timeout na chamada remota"))
 	}
 
-	resultBytes := p.ReadMemoryAsBytes(Address{value: resultSlot}, 8)
-	if resultBytes == nil {
-		return RemoteValue{process: p}
+	resultBytes, err := p.Memory().ReadBytes(Address{value: resultSlot}, 8)
+	if err != nil {
+		return remoteValueError(p, err)
 	}
 	result := RemoteValue{process: p, value: uintptr(binary.LittleEndian.Uint64(resultBytes))}
-	if xmmBytes := p.ReadMemoryAsBytes(Address{value: xmmSlot}, 8); xmmBytes != nil {
+	if xmmBytes, xmmErr := p.Memory().ReadBytes(Address{value: xmmSlot}, 8); xmmErr == nil {
 		result.floatValue = math.Float64frombits(binary.LittleEndian.Uint64(xmmBytes))
 	}
 	return result
+}
+
+func remoteValueError(p *Process, err error) RemoteValue {
+	return RemoteValue{process: p, err: err}
 }
 
 // convertInvokeParams converte os parâmetros para invokeParam, alocando
@@ -169,7 +162,7 @@ func convertInvokeParams(processHandle syscall.Handle, params []interface{}) (va
 		case uintptr:
 			values[i] = invokeParam{intVal: uint64(v)}
 		default:
-			values[i] = invokeParam{}
+			return nil, stringBuffers, false
 		}
 	}
 	return values, stringBuffers, true
@@ -225,7 +218,7 @@ const (
 )
 
 // TrampolineBuilder permite customizar o trampoline emitido por
-// InvokeMethodCustom. Expõe apenas Emit: as instruções são montadas com os
+// Functions.CallWithOptions. Expõe apenas Emit: as instruções são montadas com os
 // helpers de pacote (MovRaxImm64, CallAddress, etc.) e passadas a Emit.
 type TrampolineBuilder struct {
 	stub *stubBuilder
@@ -245,25 +238,6 @@ type TrampolineLayout struct {
 	SavedRspSlot  uintptr
 }
 
-// InvokeMethodConfig configura uma chamada InvokeMethodCustom.
-type InvokeMethodConfig struct {
-	// Trampoline, quando não nulo, substitui por completo a geração do
-	// trampoline padrão. O callback recebe o builder e o layout e emite o
-	// stub inteiro.
-	Trampoline func(b *TrampolineBuilder, layout TrampolineLayout)
-
-	// CustomizeTrampoline é chamado nas fases TrampolineBeforeMethod e
-	// TrampolineAfterMethod para inserções parciais no trampoline padrão
-	// (ex.: il2cpp_thread_attach/detach ao registrar a thread remota).
-	// Ignorado quando Trampoline está definido.
-	CustomizeTrampoline func(b *TrampolineBuilder, phase TrampolinePhase)
-
-	// DllPath é o caminho da DLL de main thread hook usada por
-	// InvokeMethodCustomOnMainThread. Vazio = procura MainThreadHook.dll no
-	// diretório atual e, em seguida, nos diretórios do PATH.
-	DllPath string
-}
-
 // buildTrampoline gera o stub executado na nova thread:
 //
 //	mov [savedRspSlot], rsp     (salva rsp original)
@@ -281,7 +255,7 @@ type InvokeMethodConfig struct {
 // mais de 2 GB do método. As cargas rip-relative apontam para slots na
 // mesma alocação, então sempre cabem em rel32. O alinhamento explícito da
 // pilha evita access violation em métodos que usam instruções SSE.
-func buildTrampoline(base, methodAddress, argsBlock, resultSlot, xmmSlot, savedRspSlot uintptr, params []invokeParam, config InvokeMethodConfig) []byte {
+func buildTrampoline(base, methodAddress, argsBlock, resultSlot, xmmSlot, savedRspSlot uintptr, params []invokeParam, config CallOptions) []byte {
 	builder := &stubBuilder{}
 	publicBuilder := &TrampolineBuilder{stub: builder}
 
