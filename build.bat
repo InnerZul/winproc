@@ -3,8 +3,8 @@ setlocal
 cd /d "%~dp0"
 
 set "SOURCE_DIR=%~dp0native\MainThreadHook"
-set "BUILD_DIR=%~dp0native\build"
-set "BIN_DIR=%~dp0native\bin"
+set "BUILD_DIR=%~dp0build"
+set "BIN_DIR=%~dp0build\release"
 
 if not exist "%BIN_DIR%" mkdir "%BIN_DIR%"
 

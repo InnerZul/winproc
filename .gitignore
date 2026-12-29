@@ -1,4 +1,6 @@
-# Build nativo
+# Builds nativos
+build/
+bin/
 native/build/
 
 # Artefatos de compilação

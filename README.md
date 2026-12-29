@@ -19,18 +19,21 @@ winproc/
 ├── .gitignore
 ├── README.md
 ├── build.bat
+├── build_test.bat
 ├── *.go
+├── test/
+│   ├── c/
+│   │   └── c_multiplier.c
+│   └── v2_test.go
 └── native/
-    ├── MainThreadHook/
-    │   ├── main.c
-    │   ├── hook.c
-    │   ├── hook.h
-    │   └── CMakeLists.txt
-    └── bin/
-        └── MainThreadHook.dll
+    └── MainThreadHook/
+        ├── main.c
+        ├── hook.c
+        ├── hook.h
+        └── CMakeLists.txt
 ```
 
-Os arquivos Go do pacote permanecem na raiz do módulo. O código nativo e a DLL ficam em `native/`.
+Os arquivos Go do pacote permanecem na raiz do módulo. O código-fonte nativo fica em `native/`; os artefatos gerados ficam em `build/` e `bin/`.
 
 ## Build da DLL
 
@@ -40,14 +43,24 @@ No Windows, execute na raiz do projeto:
 build.bat
 ```
 
-O script usa CMake quando disponível e, como alternativa, procura os compiladores GCC (`gcc`) ou MSVC (`cl`). A DLL é gerada em `native/bin/MainThreadHook.dll`.
+O script usa CMake quando disponível e, como alternativa, procura os compiladores GCC (`gcc`) ou MSVC (`cl`). A DLL é gerada em `build/release/MainThreadHook.dll`.
 
 Também é possível compilar manualmente com CMake 3.16 ou superior:
 
 ```bat
-cmake -S native/MainThreadHook -B native/build -DCMAKE_BUILD_TYPE=Release
-cmake --build native/build --config Release
+cmake -S native/MainThreadHook -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
 ```
+
+## Build do teste C
+
+Para compilar o multiplicador, execute:
+
+```bat
+build_test.bat
+```
+
+O executável será gerado em `bin/test/c_multiplier.exe`. O programa solicita dois valores, chama `multiply(a, b)` e imprime o resultado.
 
 ## Uso da API v2
 
@@ -144,7 +157,7 @@ result, err := process.Functions().OnMainThread().Call(address, param1, param2)
 _, _ = result, err
 ```
 
-`CallOptions` mantém `Trampoline`, `CustomizeTrampoline`, `DllPath` e `Timeout`. Para localizar automaticamente a DLL, o pacote procura `MainThreadHook.dll` no diretório atual, junto ao executável, em `native/bin` e no `PATH`.
+`CallOptions` mantém `Trampoline`, `CustomizeTrampoline`, `DllPath` e `Timeout`. Para localizar automaticamente a DLL, o pacote procura `MainThreadHook.dll` no diretório atual, junto ao executável, em `build/release`, no caminho legado `native/bin` e no `PATH`.
 
 ### Modules
 
