@@ -3,6 +3,7 @@ setlocal
 cd /d "%~dp0"
 
 set "SOURCE_DIR=%~dp0test\c\c_multiplier"
+set "SUM_SOURCE_DIR=%~dp0test\c\c_sum"
 set "BIN_DIR=%~dp0bin\test"
 set "BUILD_DIR=%~dp0build\test"
 
@@ -21,11 +22,15 @@ exit /b 1
 :gcc
 gcc -std=c99 -O0 -Wall -Wextra -o "%BIN_DIR%\c_multiplier.exe" "%SOURCE_DIR%\c_multiplier.c"
 if errorlevel 1 exit /b 1
-echo Executavel gerado em "%BIN_DIR%\c_multiplier.exe"
+gcc -std=c99 -O0 -Wall -Wextra -o "%BIN_DIR%\c_sum.exe" "%SUM_SOURCE_DIR%\c_sum.c"
+if errorlevel 1 exit /b 1
+echo Executaveis gerados em "%BIN_DIR%"
 exit /b 0
 
 :msvc
 cl /nologo /W4 /TC /Fo"%BUILD_DIR%\c_multiplier.obj" /Fe"%BIN_DIR%\c_multiplier.exe" "%SOURCE_DIR%\c_multiplier.c"
 if errorlevel 1 exit /b 1
-echo Executavel gerado em "%BIN_DIR%\c_multiplier.exe"
+cl /nologo /W4 /TC /Fo"%BUILD_DIR%\c_sum.obj" /Fe"%BIN_DIR%\c_sum.exe" "%SUM_SOURCE_DIR%\c_sum.c"
+if errorlevel 1 exit /b 1
+echo Executaveis gerados em "%BIN_DIR%"
 exit /b 0

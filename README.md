@@ -23,8 +23,10 @@ winproc/
 ├── *.go
 ├── test/
 │   ├── c/
-│   │   └── c_multiplier/
-│   │       └── c_multiplier.c
+│   │   ├── c_multiplier/
+│   │   │   └── c_multiplier.c
+│   │   └── c_sum/
+│   │       └── c_sum.c
 │   └── v2_test.go
 └── native/
     └── MainThreadHook/
@@ -55,13 +57,13 @@ cmake --build build --config Release
 
 ## Build do teste C
 
-Para compilar o multiplicador, execute:
+Para compilar os programas de teste, execute:
 
 ```bat
 build_test.bat
 ```
 
-O executável será gerado em `bin/test/c_multiplier.exe`. O programa imprime `a * b = c`, solicita os valores de `a` e `b` e imprime `c=<resultado>`.
+Os executáveis serão gerados em `bin/test/c_multiplier.exe` e `bin/test/c_sum.exe`. O primeiro imprime `a * b = c`, solicita os valores de `a` e `b` e imprime `c=<resultado>`. O segundo implementa `a + b + c + d = e`, solicita quatro valores e imprime `e=<resultado>`.
 
 ## Depuração no VS Code
 
@@ -231,7 +233,7 @@ Antes de rodar os testes de integração, execute uma vez o build do executável
 build_test.bat
 ```
 
-Os testes não compilam o executável automaticamente. Eles usam `bin/test/c_multiplier.exe` e informam se for necessário executar o build.
+Os testes não compilam os executáveis automaticamente. Eles usam os arquivos em `bin/test` e informam se for necessário executar o build.
 
 Depois disso:
 
