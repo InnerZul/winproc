@@ -4,6 +4,7 @@ cd /d "%~dp0"
 
 set "SOURCE_DIR=%~dp0test\c\c_multiplier"
 set "SUM_SOURCE_DIR=%~dp0test\c\c_sum"
+set "GUI_SOURCE_DIR=%~dp0test\c\c_gui"
 set "BIN_DIR=%~dp0bin\test"
 set "BUILD_DIR=%~dp0build\test"
 
@@ -24,6 +25,8 @@ gcc -std=c99 -O0 -Wall -Wextra -o "%BIN_DIR%\c_multiplier.exe" "%SOURCE_DIR%\c_m
 if errorlevel 1 exit /b 1
 gcc -std=c99 -O0 -Wall -Wextra -o "%BIN_DIR%\c_sum.exe" "%SUM_SOURCE_DIR%\c_sum.c"
 if errorlevel 1 exit /b 1
+gcc -std=c99 -O0 -Wall -Wextra -mwindows -o "%BIN_DIR%\c_gui.exe" "%GUI_SOURCE_DIR%\c_gui.c" -luser32 -lgdi32
+if errorlevel 1 exit /b 1
 echo Executaveis gerados em "%BIN_DIR%"
 exit /b 0
 
@@ -31,6 +34,8 @@ exit /b 0
 cl /nologo /W4 /TC /Fo"%BUILD_DIR%\c_multiplier.obj" /Fe"%BIN_DIR%\c_multiplier.exe" "%SOURCE_DIR%\c_multiplier.c"
 if errorlevel 1 exit /b 1
 cl /nologo /W4 /TC /Fo"%BUILD_DIR%\c_sum.obj" /Fe"%BIN_DIR%\c_sum.exe" "%SUM_SOURCE_DIR%\c_sum.c"
+if errorlevel 1 exit /b 1
+cl /nologo /W4 /TC /O0 /Fo"%BUILD_DIR%\c_gui.obj" /Fe"%BIN_DIR%\c_gui.exe" "%GUI_SOURCE_DIR%\c_gui.c" /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib
 if errorlevel 1 exit /b 1
 echo Executaveis gerados em "%BIN_DIR%"
 exit /b 0

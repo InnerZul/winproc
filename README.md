@@ -25,8 +25,10 @@ winproc/
 │   ├── c/
 │   │   ├── c_multiplier/
 │   │   │   └── c_multiplier.c
-│   │   └── c_sum/
-│   │       └── c_sum.c
+│   │   ├── c_sum/
+│   │   │   └── c_sum.c
+│   │   └── c_gui/
+│   │       └── c_gui.c
 │   └── v2_test.go
 └── native/
     └── MainThreadHook/
@@ -63,7 +65,7 @@ Para compilar os programas de teste, execute:
 build_test.bat
 ```
 
-Os executáveis serão gerados em `bin/test/c_multiplier.exe` e `bin/test/c_sum.exe`. O primeiro imprime `a * b = c`, solicita os valores de `a` e `b` e imprime `c=<resultado>`. O segundo implementa `a + b + c + d = e`, solicita quatro valores e imprime `e=<resultado>`.
+Os executáveis serão gerados em `bin/test/c_multiplier.exe`, `bin/test/c_sum.exe` e `bin/test/c_gui.exe`. O primeiro imprime `a * b = c`, solicita os valores de `a` e `b` e imprime `c=<resultado>`. O segundo implementa `a + b + c + d = e`, solicita quatro valores e imprime `e=<resultado>`. O terceiro é uma aplicação Win32 simples que cria uma janela e exporta `add5`, usada para testar `OnMainThread().Call` com cinco parâmetros. Esse teste também requer `build/release/MainThreadHook.dll`, gerado por `build.bat`.
 
 ## Depuração no VS Code
 
@@ -227,13 +229,14 @@ A v2 é uma quebra de API: os métodos antigos foram removidos, não mantidos co
 
 ## Validação
 
-Antes de rodar os testes de integração, execute uma vez o build do executável C:
+Antes de rodar os testes de integração, execute uma vez os builds da DLL e dos executáveis C:
 
 ```bat
+build.bat
 build_test.bat
 ```
 
-Os testes não compilam os executáveis automaticamente. Eles usam os arquivos em `bin/test` e informam se for necessário executar o build.
+Os testes não compilam os executáveis automaticamente. Eles usam os arquivos em `bin/test` e `build/release` e informam se for necessário executar os builds.
 
 Depois disso:
 
