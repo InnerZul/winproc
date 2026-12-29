@@ -21,7 +21,9 @@
                 "-fdiagnostics-color=always",
                 "${file}",
                 "-o",
-                "${workspaceFolder}\\bin\\test\\${fileBasenameNoExtension}.exe"
+                "${workspaceFolder}\\bin\\test\\${fileBasenameNoExtension}.exe",
+                "-luser32",
+                "-lgdi32"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"
