@@ -123,7 +123,7 @@ if err != nil {
 _, _ = value, err
 ```
 
-A view oferece leitura e escrita tipadas (`ReadInt8`/`WriteInt8` até `ReadInt64`/`WriteInt64`, unsigned, floats e bool), `ReadBytes`/`WriteBytes`, `ReadAddress`, `ReadIL2CPPString`, `ReadRemoteValue`, `Protect`, `FindAll`, `Allocate` e `Free`. As constantes `ProtectReadOnly`, `ProtectReadWrite`, `ProtectExecuteRead` e outras proteções do Windows estão disponíveis para `Protect`.
+A view oferece leitura e escrita tipadas (`ReadInt8`/`WriteInt8` até `ReadInt64`/`WriteInt64`, unsigned, floats e bool), `ReadBytes`/`WriteBytes`, `ReadAddress`, `ReadIL2CPPString`, `ReadRemoteValue`, `Protect`, `WithProtection`, `ForceWriteBytes`, `FindAll`, `Allocate` e `Free`. As constantes `ProtectReadOnly`, `ProtectReadWrite`, `ProtectExecuteRead` e outras proteções do Windows estão disponíveis para `Protect`. `WithProtection` executa um callback com proteção temporária e restaura a proteção original ao final; `ForceWriteBytes` é um atalho para escrita em código com restauração automática.
 
 ### Debugger e breakpoints
 

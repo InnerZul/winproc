@@ -225,16 +225,8 @@ func patchMultiplyToStub(t *testing.T, process *winproc.Process, engine *keyston
 		patch[i] = 0x90
 	}
 
-	if err := memory.Protect(functionAddress, uintptr(len(patch)), winproc.ProtectExecuteReadWrite); err != nil {
-		t.Fatalf("tornar multiply gravável: %v", err)
-	}
-	writeErr := memory.WriteBytes(functionAddress, patch)
-	restoreErr := memory.Protect(functionAddress, uintptr(len(patch)), winproc.ProtectExecuteRead)
-	if writeErr != nil {
-		t.Fatalf("escrever jump em multiply: %v", writeErr)
-	}
-	if restoreErr != nil {
-		t.Fatalf("restaurar proteção de multiply: %v", restoreErr)
+	if err := memory.ForceWriteBytes(functionAddress, patch); err != nil {
+		t.Fatalf("escrever jump em multiply: %v", err)
 	}
 	patched, err := memory.ReadBytes(functionAddress, len(patch))
 	if err != nil {

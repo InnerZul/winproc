@@ -119,18 +119,9 @@ func patchMultiplyToDivision(process *winproc.Process, functionAddress winproc.A
 		return fmt.Errorf("instrucão inesperada em %s: % x", patchAddress, current)
 	}
 
-	// O .text do executável de teste é PAGE_EXECUTE_READ. Tornamos a
-	// página gravável, escrevemos e restauramos a proteção depois.
-	if err := memory.Protect(patchAddress, uintptr(len(divisionInstruction)), winproc.ProtectExecuteReadWrite); err != nil {
-		return fmt.Errorf("tornar página gravável: %w", err)
-	}
-	writeErr := memory.WriteBytes(patchAddress, divisionInstruction)
-	restoreErr := memory.Protect(patchAddress, uintptr(len(divisionInstruction)), winproc.ProtectExecuteRead)
-	if writeErr != nil {
-		return fmt.Errorf("escrever divsd: %w", writeErr)
-	}
-	if restoreErr != nil {
-		return fmt.Errorf("restaurar proteção da página: %w", restoreErr)
+	// ForceWriteBytes restaura automaticamente a proteção original da página.
+	if err := memory.ForceWriteBytes(patchAddress, divisionInstruction); err != nil {
+		return fmt.Errorf("escrever divsd: %w", err)
 	}
 
 	patched, err := memory.ReadBytes(patchAddress, len(divisionInstruction))

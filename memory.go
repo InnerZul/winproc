@@ -4,6 +4,7 @@ package winproc
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"syscall"
@@ -342,18 +343,61 @@ func (m *Memory) Free(address Address) error {
 
 // Protect altera a proteção de uma região de memória remota.
 func (m *Memory) Protect(address Address, size uintptr, protection MemoryProtection) error {
+	_, err := m.protect(address, size, protection)
+	return err
+}
+
+// WithProtection altera a proteção de uma região somente durante a execução de fn.
+// A proteção original é restaurada mesmo quando fn retorna erro ou faz panic.
+func (m *Memory) WithProtection(address Address, size uintptr, protection MemoryProtection, fn func() error) (err error) {
+	if fn == nil {
+		return fmt.Errorf("winproc: callback nulo")
+	}
+	oldProtection, err := m.protect(address, size, protection)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_, restoreErr := m.protect(address, size, oldProtection)
+		if restoreErr == nil {
+			return
+		}
+		restoreErr = fmt.Errorf("winproc: restaurar proteção de %s: %w", address, restoreErr)
+		if err == nil {
+			err = restoreErr
+		} else {
+			err = errors.Join(err, restoreErr)
+		}
+	}()
+	return fn()
+}
+
+// ForceWriteBytes escreve data alterando temporariamente a região para
+// ProtectExecuteReadWrite e restaurando a proteção original. É útil para
+// patches de código. O chamador deve invalidar o cache de instruções do
+// processo remoto, se necessário.
+func (m *Memory) ForceWriteBytes(address Address, data []byte) error {
+	if len(data) == 0 {
+		return m.WriteBytes(address, data)
+	}
+	return m.WithProtection(address, uintptr(len(data)), ProtectExecuteReadWrite, func() error {
+		return m.WriteBytes(address, data)
+	})
+}
+
+func (m *Memory) protect(address Address, size uintptr, protection MemoryProtection) (MemoryProtection, error) {
 	if m == nil || m.process == nil {
-		return fmt.Errorf("winproc: processo nulo")
+		return 0, fmt.Errorf("winproc: processo nulo")
 	}
 	if address.IsZero() {
-		return fmt.Errorf("winproc: endereço nulo")
+		return 0, fmt.Errorf("winproc: endereço nulo")
 	}
 	if size == 0 {
-		return fmt.Errorf("winproc: tamanho de proteção inválido")
+		return 0, fmt.Errorf("winproc: tamanho de proteção inválido")
 	}
 	handle, err := openProcessHandleWithAccess(m.process.pid, processVMOperation)
 	if err != nil {
-		return fmt.Errorf("winproc: OpenProcess(%d): %w", m.process.pid, err)
+		return 0, fmt.Errorf("winproc: OpenProcess(%d): %w", m.process.pid, err)
 	}
 	defer syscall.CloseHandle(handle)
 
@@ -361,9 +405,9 @@ func (m *Memory) Protect(address Address, size uintptr, protection MemoryProtect
 	result, _, callErr := virtualProtectExProc.Call(
 		uintptr(handle), address.value, size, uintptr(protection), uintptr(unsafe.Pointer(&oldProtection)))
 	if result == 0 {
-		return memoryCallError("VirtualProtectEx", callErr)
+		return 0, memoryCallError("VirtualProtectEx", callErr)
 	}
-	return nil
+	return MemoryProtection(oldProtection), nil
 }
 
 // FindAll procura todas as ocorrências de pattern na memória legível do processo.

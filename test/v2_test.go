@@ -3,6 +3,7 @@
 package winproc_test
 
 import (
+	"errors"
 	"os"
 	"runtime"
 	"testing"
@@ -82,6 +83,49 @@ func TestV2MemoryReadWriteAndAllocate(t *testing.T) {
 	}
 	if err := memory.Protect(remote, 4096, winproc.ProtectReadWrite); err != nil {
 		t.Fatalf("Protect(ReadWrite): %v", err)
+	}
+}
+
+func TestV2MemoryWithProtection(t *testing.T) {
+	process := currentProcessForTest(t)
+	memory := process.Memory()
+
+	remote, err := memory.Allocate(4096)
+	if err != nil {
+		t.Fatalf("Allocate: %v", err)
+	}
+	defer func() {
+		if err := memory.Free(remote); err != nil {
+			t.Errorf("Free: %v", err)
+		}
+	}()
+
+	if err := memory.Protect(remote, 4096, winproc.ProtectReadOnly); err != nil {
+		t.Fatalf("Protect(ReadOnly): %v", err)
+	}
+	payload := []byte{1, 2, 3, 4}
+	callbackErr := errors.New("falha proposital")
+	err = memory.WithProtection(remote, 4096, winproc.ProtectReadWrite, func() error {
+		if err := memory.WriteBytes(remote, payload); err != nil {
+			return err
+		}
+		return callbackErr
+	})
+	if err != callbackErr {
+		t.Fatalf("WithProtection = %v, esperado %v", err, callbackErr)
+	}
+
+	got, err := memory.ReadBytes(remote, len(payload))
+	if err != nil {
+		t.Fatalf("ReadBytes: %v", err)
+	}
+	for i := range payload {
+		if got[i] != payload[i] {
+			t.Fatalf("byte %d = %d, esperado %d", i, got[i], payload[i])
+		}
+	}
+	if err := memory.WriteBytes(remote, []byte{9}); err == nil {
+		t.Fatal("WriteBytes deveria falhar após a restauração da proteção ReadOnly")
 	}
 }
 
